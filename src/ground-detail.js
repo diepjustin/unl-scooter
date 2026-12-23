@@ -15,7 +15,7 @@
       }
       let m = 0, q = 0; for (const v of out) m += v; m /= out.length; for (const v of out) q += (v - m) ** 2; q = Math.sqrt(q / out.length); return out.map((v) => SC.clamp(127 + ((v - m) / q) * 52, 0, 255));
     };
-    const r1 = layer(101, 6), g1 = layer(211, 9), c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), r = SC.rng(77); x.fillStyle = '#000'; x.fillRect(0, 0, N, N); x.lineCap = 'round';
+    const r1 = layer(101, 6), g1 = layer(211, 9), c = document.createElement('canvas'); c.width = c.height = N; const x = SC.brush(c), r = SC.rng(77); x.fillStyle = '#000'; x.fillRect(0, 0, N, N); x.lineCap = 'round';
     // Cracks wander about one heading, fork, and stop. None closes on itself, and none meets another.
     const taken = [], crack = (px, py, way, n, wide) => {
       const p = [[px, py]], forks = []; let a = way; for (let i = 0; i < n; i++) { a += (r() - 0.5) * 0.9 + (way - a) * 0.22; px += Math.cos(a) * 9; py += Math.sin(a) * 9; p.push([px, py]); if (wide > 1 && i > 6 && r() < 0.07) forks.push([px, py, way + (r() < 0.5 ? 0.9 : -0.9), (n * 0.25) | 0, 0.9]); }
@@ -32,7 +32,7 @@
 
   // Fallen leaves lying flat. The alpha of each leaf is its own number, so a shader can show few or many.
   function litterPicture() {
-    const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), r = SC.rng(12), d = new Uint8Array(N * N * 4), leaf = (px, py, s, a, col) => { x.save(); x.translate(px, py); x.rotate(a); x.fillStyle = col; x.beginPath(); x.moveTo(-s, 0); x.quadraticCurveTo(-s * 0.2, -s * 0.75, s, 0); x.quadraticCurveTo(-s * 0.2, s * 0.75, -s, 0); x.fill(); x.fillRect(s * 0.8, -0.6, s * 0.6, 1.2); x.restore(); };
+    const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const x = SC.brush(c), r = SC.rng(12), d = new Uint8Array(N * N * 4), leaf = (px, py, s, a, col) => { x.save(); x.translate(px, py); x.rotate(a); x.fillStyle = col; x.beginPath(); x.moveTo(-s, 0); x.quadraticCurveTo(-s * 0.2, -s * 0.75, s, 0); x.quadraticCurveTo(-s * 0.2, s * 0.75, -s, 0); x.fill(); x.fillRect(s * 0.8, -0.6, s * 0.6, 1.2); x.restore(); };
     const all = Array.from({ length: 210 }, (_, i) => [r() * N, r() * N, 6 + r() * 7, r() * 6.28, i]), tones = [[122, 84, 42], [150, 112, 52], [96, 66, 38], [168, 134, 66], [112, 74, 44], [134, 92, 40], [104, 96, 50]];
     const draw = (col) => { x.clearRect(0, 0, N, N); for (const [px, py, s, a, i] of all) for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) leaf(px + ox, py + oy, s, a, col(i)); return x.getImageData(0, 0, N, N).data; };
     x.fillStyle = '#000'; const id = draw((i) => `rgb(${40 + i},0,0)`); const lin = (v) => Math.pow(v / 255, 2.2) * 255; for (let i = 0; i < N * N; i++) { const o = i * 4, n = id[o + 3] > 128 ? id[o] - 40 : -1, t = tones[(n < 0 ? 0 : n) % 7], v = n < 0 ? 1 : 0.8 + (n % 5) * 0.09; for (let q = 0; q < 3; q++) d[o + q] = Math.min(255, lin(t[q]) * v); d[o + 3] = n < 0 ? 0 : 40 + n; }
@@ -65,7 +65,7 @@
   }
   SC.groundMap = function (map, world) {
     const { land } = world, S = phone() ? 1 : 0.5, W = Math.ceil((land.x1 - land.x0) / S), H = Math.ceil((land.y1 - land.y0) / S), c = document.createElement('canvas'); c.width = W; c.height = H;
-    const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, W, H); x.setTransform(1 / S, 0, 0, 1 / S, -land.x0 / S, -land.y0 / S); x.globalCompositeOperation = 'lighter'; x.lineCap = x.lineJoin = 'round';
+    const x = SC.brush(c); x.fillStyle = '#000'; x.fillRect(0, 0, W, H); x.setTransform(1 / S, 0, 0, 1 / S, -land.x0 / S, -land.y0 / S); x.globalCompositeOperation = 'lighter'; x.lineCap = x.lineJoin = 'round';
     const fill = (rings, col) => { x.fillStyle = col; x.beginPath(); for (const r of rings) { r.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); x.closePath(); } x.fill('evenodd'); }, line = (p, w, col) => { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); p.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]))); x.stroke(); }, dot = (px, py, r, col) => { x.fillStyle = col; x.beginPath(); x.arc(px, py, r, 0, 6.29); x.fill(); };
     const PAVED = new Set(['parking', 'plaza', 'court', 'paved', 'bricks', 'bluestone', 'pebble', 'water']);
     for (const t of world.trees) { dot(t.x, t.y, t.r * 1.5 + 0.8, 'rgba(0,0,255,.4)'); dot(t.x, t.y, t.r * 0.9, 'rgba(0,0,255,.6)'); dot(t.x, t.y, SC.ringOf(t), '#0f0'); }

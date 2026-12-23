@@ -9,9 +9,12 @@
   // stay on the graphics chip. A picture let go is painted again when it next comes into view. Building also stops for breath now and then, so the phone can clear up.
   SC.lite = Math.min(globalThis.innerWidth || 1e4, globalThis.innerHeight || 1e4) < 600 || !!globalThis.matchMedia?.('(pointer: coarse)').matches;
   SC.breath = () => new Promise((r) => setTimeout(r));
+  // How a picture is painted: by the processor (plain), or by the graphics chip. Phones always use the processor. Safari there does the chip's painting
+  // in a program of its own, and the game's million or so small strokes would wait some 20 seconds on it.
+  SC.brush = (c, plain) => c.getContext('2d', plain || SC.lite ? { willReadFrequently: true } : undefined);
   SC.half = (c, plain) => {
     if (!SC.lite || c.width * c.height <= 512 * 256) return c; const s = document.createElement('canvas'); s.width = Math.ceil(c.width / 2); s.height = Math.ceil(c.height / 2);
-    const q = s.getContext('2d', plain ? { willReadFrequently: true } : undefined); q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, s.width, s.height); c.width = c.height = 0; return s;
+    const q = SC.brush(s, plain); q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, s.width, s.height); c.width = c.height = 0; return s;
   };
   const ROOM = 150e6, waiting = [], kept = new Set(); let unsent = 0, total = 0, now = 0, redo = false;
   SC.letGo = function (t, again) {
@@ -29,7 +32,7 @@
   SC.roomy = () => !SC.lite || total < ROOM * 0.6; SC.pictures = () => [kept.size, Math.round(total / 1e6)];
   // Small pictures are painted by the processor (plain: true), which is quicker when they are read back or sent on at once.
   SC.canvasTexture = function (w, h, draw, repeat = true, plain = false) {
-    const paint = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d', plain ? { willReadFrequently: true } : undefined), w, h); return SC.half(c, plain); };
+    const paint = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(SC.brush(c, plain), w, h); return SC.half(c, plain); };
     const t = SC.letGo(new (T().CanvasTexture)(paint()), paint);
     if (repeat) t.wrapS = t.wrapT = T().RepeatWrapping;
     t.encoding = T().sRGBEncoding; t.anisotropy = 8;
