@@ -120,10 +120,12 @@
       if (n > 1) { copy(c, S); r.save(); r.setTransform(1, 0, 0, 1, 0, 0); copy(r, q); r.restore(); }
       c.scale(n, n); f.draw(c); mortar = c.mortar;
     }, true, true);
-    const G = globalThis.THREE, e = t.relief = new G.CanvasTexture(side); e.wrapS = e.wrapT = G.RepeatWrapping; e.anisotropy = 2;
     t.mortar = SC.tint(mortar || '#a58f80').lerp(SC.tint('#aba191'), 0.6); t.brick = !!mortar; t.body = SC.tint(clay(hex6(f.map)));
     // Whether the strip between bays is bare wall, so a pipe can run down it.
     const px = r.getImageData(0, 0, S * m, S * m).data; t.gap = true; for (let y = 0; y < S * m && t.gap; y += 2) for (const x of [0, 10, 21, S - 1, S - 11, S - 22].map((v) => v * m)) if (px[(y * S * m + x) * 4] > 20) t.gap = false;
+    const G = globalThis.THREE, e = t.relief = new G.CanvasTexture(SC.half(side, true)); e.wrapS = e.wrapT = G.RepeatWrapping; e.anisotropy = 2;
+    if (SC.lite) { e.format = G.RGBFormat; e.type = G.UnsignedShort565Type; } // half the memory, and as good for this
+    SC.letGo(e, () => { const q = SC.facadeTexture(k); if (t.give) t.give(q.image); return q.relief.image; }); t.again = () => { const q = SC.facadeTexture(k); if (e.give) e.give(q.relief.image); return q.image; };
     return t;
   };
 })((globalThis.SC = globalThis.SC || {}));

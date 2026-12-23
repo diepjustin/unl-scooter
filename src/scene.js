@@ -5,10 +5,32 @@
   const T = () => globalThis.THREE;
   SC.tint = (hex) => new (T().Color)(hex).convertSRGBToLinear();
 
+  // Phones and tablets close a page that holds too much memory. There, large pictures are kept at half their size, and only those lately seen
+  // stay on the graphics chip. A picture let go is painted again when it next comes into view. Building also stops for breath now and then, so the phone can clear up.
+  SC.lite = Math.min(globalThis.innerWidth || 1e4, globalThis.innerHeight || 1e4) < 600 || !!globalThis.matchMedia?.('(pointer: coarse)').matches;
+  SC.breath = () => new Promise((r) => setTimeout(r));
+  SC.half = (c, plain) => {
+    if (!SC.lite || c.width * c.height <= 512 * 256) return c; const s = document.createElement('canvas'); s.width = Math.ceil(c.width / 2); s.height = Math.ceil(c.height / 2);
+    const q = s.getContext('2d', plain ? { willReadFrequently: true } : undefined); q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, s.width, s.height); c.width = c.height = 0; return s;
+  };
+  const ROOM = 150e6, waiting = [], kept = new Set(); let unsent = 0, total = 0, now = 0, redo = false;
+  SC.letGo = function (t, again) {
+    if (!SC.lite || redo) return t; let held = t.image, version = t.version, used = 0, size = 0; t.again = again;
+    const empty = () => { if (held) held.width = held.height = 0; held = null; };
+    Object.defineProperty(t, 'image', { configurable: true, get: () => { if (!held) { redo = true; try { held = t.again(); } finally { redo = false; } } return held; }, set: (v) => { held = v; } });
+    // Three.js looks at the version each time it draws with a picture, which tells when it was last seen.
+    Object.defineProperty(t, 'version', { configurable: true, get: () => { used = now; return version; }, set: (v) => { version = v; } });
+    t.onUpdate = () => { if (!held) return; total -= size; size = held.width * held.height * (t.type === T().UnsignedShort565Type ? 2.7 : 5.3); total += size; kept.add(t); empty(); };
+    t.addEventListener('dispose', () => { total -= size; size = 0; kept.delete(t); }); t.idle = () => now - used; t.empty = empty; t.give = (c) => { if (size || held) c.width = c.height = 0; else held = c; };
+    unsent += held.width * held.height; waiting.push(t); if (unsent > 4e6) { unsent = 0; for (const w of waiting.splice(0)) w.empty(); } return t;
+  };
+  // Once a frame. Lets go of the pictures seen longest ago while there are too many.
+  SC.tidy = () => { if (++now % 30 || total < ROOM) return; for (const t of [...kept].sort((a, b) => b.idle() - a.idle())) { if (total < ROOM * 0.8 || t.idle() < 60) break; t.dispose(); } };
+  SC.roomy = () => !SC.lite || total < ROOM * 0.6; SC.pictures = () => [kept.size, Math.round(total / 1e6)];
   // Small pictures are painted by the processor (plain: true), which is quicker when they are read back or sent on at once.
   SC.canvasTexture = function (w, h, draw, repeat = true, plain = false) {
-    const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d', plain ? { willReadFrequently: true } : undefined), w, h);
-    const t = new (T().CanvasTexture)(c);
+    const paint = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d', plain ? { willReadFrequently: true } : undefined), w, h); return SC.half(c, plain); };
+    const t = SC.letGo(new (T().CanvasTexture)(paint()), paint);
     if (repeat) t.wrapS = t.wrapT = T().RepeatWrapping;
     t.encoding = T().sRGBEncoding; t.anisotropy = 8;
     return t;
@@ -86,7 +108,7 @@
   }
   SC.Soup = Soup;
 
-  SC.buildScene = function (map, scene, world) {
+  SC.buildScene = async function (map, scene, world) {
     SC.groundMap(map, world); SC.lawns = []; // Raised lawns built in the area files, so snow reaches them too.
     const G = T(), mats = {}, sky = [], land = world.land, tex = SC.groundTextures(), { grass: grassTex, snow: snowTex, slab, paver, squares, road, tar } = tex;
     const ground = (soup, t, order, color = '#ffffff', extra) => {
@@ -141,15 +163,15 @@
     const pools = new Soup(); for (const a of by('water')) pools.flat([a.p], a.p.reduce((h, q) => h + land.height(...q), 0) / a.p.length + 0.3, 1);
     const water = pools.mesh(new G.MeshPhongMaterial({ color: SC.tint('#4f93a8'), shininess: 90, specular: 0x99bbcc })); scene.add(water);
 
-    SC.areaLooks(); SC.contactShade(map, scene, land); const before = scene.children.length; SC.buildBuildings(map, scene, mats, plain, land);
+    if (SC.lite) await SC.breath(); SC.areaLooks(); SC.contactShade(map, scene, land); const before = scene.children.length; SC.buildBuildings(map, scene, mats, plain, land);
     // Walls are drawn first, so ground hidden behind them is never worked out. They leave a mark where they show, and lawn in front wipes it.
     const mark = (m, ref) => Object.assign(m, { stencilWrite: true, stencilRef: ref, stencilZPass: G.ReplaceStencilOp }); mark(mats.grass, 0);
     for (const o of scene.children.slice(before)) o.traverse((q) => { if (q.isMesh && !q.renderOrder && !q.material.transparent) { q.renderOrder = -50; mark(q.material, 1); } });
-    doors(map, scene, land); SC.laid = []; SC.buildAreas(map, scene, world); const laid = SC.laid; SC.laid = null;
+    if (SC.lite) await SC.breath(); doors(map, scene, land); SC.laid = []; await SC.buildAreas(map, scene, world); const laid = SC.laid; SC.laid = null;
     // The hole cut for a sunken pool must not go through a wall that stands before it.
     for (const o of scene.children) if (o.material && o.material.isShaderMaterial && o.material.depthFunc === G.AlwaysDepth) Object.assign(o.material, { stencilWrite: true, stencilRef: 1, stencilFunc: G.NotEqualStencilFunc });
     if (map.id === 'city') SC.buildCapitol(scene, sky, land.height(757.4, 1986.5));
-    const near = SC.buildGroundDetail(map, scene, world, { plain, lay, laid });
+    if (SC.lite) await SC.breath(); const near = SC.buildGroundDetail(map, scene, world, { plain, lay, laid });
     const past = SC.buildBeyond(map, scene, land);
 
     // Snow swaps the lawn and dusts the paving.

@@ -87,8 +87,8 @@
     for (let i = 0; i < 26; i++) heap([[k.box(0.8, 0.5 + rnd() * 0.7, 1.2), [YEL, '#c4461f', '#3b6ea0', '#4a4d50', '#e5e2d8'][i % 5], at(0, 0.35, 0)]], 228 + rnd() * 26, 545 + rnd() * 20, rnd() * 3); for (let i = 0; i < 16; i++) heap([[new G.CylinderGeometry(0.06, 0.24, 0.8, 5), '#d9602b', at(0, 0.4, 0)]], 226.5 + Math.sin(i) * 0.6, 545 + i * 5);
 
     // West: the stacked boxes hang over a gutted hall, over a slope of broken concrete.
-    const W = split(K.WEST, 14), front = off(W, -24), rear = off(W, -27.5), wall = off(W, -1), T0 = GW + 40.7, lit = SC.rng(31);
-    skin('boxes', 160, 17.5, 18, (c, w) => {
+    const W = split(K.WEST, 14), front = off(W, -24), rear = off(W, -27.5), wall = off(W, -1), T0 = GW + 40.7;
+    skin('boxes', 160, 17.5, 18, (c, w) => { const lit = SC.rng(31);
       R(c, '#d9dcdc', 0, 0, w, 17.5); R(c, '#a7b0b5', 0, 0, w, 4.4); R(c, '#8d979d', 0, 2.8, w, 1.5); for (let x = 0; x < w; x += 2.6) R(c, 'rgba(70,80,86,.35)', x, 0, 0.08, 4.4);
       const glass = (y, h) => { R(c, '#2c3a43', 0, y, w, h); for (let x = 0; x < w; x += 1.3) { if (lit() < 0.2) R(c, ['#c9b48a', '#8b7a5c', '#5a6a72'][(lit() * 3) | 0], x, y, 1.3, h * 0.8); R(c, '#b9c0c2', x, y, 0.1, h); } R(c, '#c3c8c9', 0, y + h * 0.55, w, 0.1); };
       glass(4.5, 3.3); R(c, '#c9baa0', 74, 5.1, 58, 1.2); const red = (y) => { R(c, '#eef0ee', 0, y, w, 1.7); R(c, RED, 12, y, w - 24, 1.7); for (let i = 0; i < 7; i++) for (const s of [0, 1]) { c.save(); c.translate(s ? w - 5 - i * 1 : 5 + i * 1, y); c.transform(1, 0, s ? 0.35 : -0.35, 1, 0, 0); R(c, RED, 0, 0, 0.16 + i * 0.09, 1.7); c.restore(); } };

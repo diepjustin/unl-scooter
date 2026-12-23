@@ -4,17 +4,24 @@
   const T = () => globalThis.THREE;
 
   // Joins small geometries into one, each with its own colour.
-  SC.fuse = function (parts) {
-    const G = T(), pos = [], nor = [], col = [];
-    for (const [geo, color, m] of parts) {
-      const g = geo.index ? geo.toNonIndexed() : geo.clone(); if (m) g.applyMatrix4(m);
-      const c = SC.tint(color), p = g.attributes.position, n = g.attributes.normal;
-      for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); col.push(c.r, c.g, c.b); }
+  // Shapes added one after another, each in its own colour and place, and kept as one plain list of numbers. Holding on to thousands of small shapes until the end takes far more memory.
+  SC.Pile = class {
+    constructor() { this.n = 0; this.to = [0, 1, 2].map(() => new Float32Array(900)); }
+    add(geo, color, m) {
+      const I = geo.index && geo.index.array, c = SC.tint(color), { position: P, normal: N } = geo.attributes, count = I ? geo.index.count : P.count, end = (this.n + count) * 3;
+      if (end > this.to[0].length) this.to = this.to.map((a) => { const b = new Float32Array(Math.max(end, Math.ceil(a.length * 1.6))); b.set(a); return b; });
+      const [p, n, k] = this.to, e = m && m.elements, f = m && new (T().Matrix3)().getNormalMatrix(m).elements; let w = this.n * 3;
+      for (let j = 0; j < count; j++, w += 3) {
+        const i = I ? I[j] : j, x = P.getX(i), y = P.getY(i), z = P.getZ(i), a = N.getX(i), b = N.getY(i), d = N.getZ(i); k[w] = c.r; k[w + 1] = c.g; k[w + 2] = c.b;
+        if (!m) { p[w] = x; p[w + 1] = y; p[w + 2] = z; n[w] = a; n[w + 1] = b; n[w + 2] = d; continue; }
+        p[w] = e[0] * x + e[4] * y + e[8] * z + e[12]; p[w + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; p[w + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+        const X = f[0] * a + f[3] * b + f[6] * d, Y = f[1] * a + f[4] * b + f[7] * d, Z = f[2] * a + f[5] * b + f[8] * d, l = Math.sqrt(X * X + Y * Y + Z * Z) || 1; n[w] = X / l; n[w + 1] = Y / l; n[w + 2] = Z / l;
+      }
+      this.n += count;
     }
-    const out = new G.BufferGeometry();
-    out.setAttribute('position', new G.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new G.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new G.Float32BufferAttribute(col, 3));
-    return out;
+    shape() { const G = T(), g = new G.BufferGeometry(); ['position', 'normal', 'color'].forEach((k, i) => g.setAttribute(k, new G.BufferAttribute(this.to[i].slice(0, this.n * 3), 3))); return g; }
   };
+  SC.fuse = function (parts) { const pile = new SC.Pile(); for (const [geo, color, m] of parts) pile.add(geo, color, m); return pile.shape(); };
   SC.at = function (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) {
     const G = T(); return new G.Matrix4().compose(new G.Vector3(x, y, z), new G.Quaternion().setFromEuler(new G.Euler(rx, ry, rz)), new G.Vector3(sx, sy, sz));
   };

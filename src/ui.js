@@ -13,9 +13,9 @@
     const next = globalThis.CAMPUSES[id] || globalThis.CAMPUSES.city; busy = true; show('load');
     try {
       await step(`Laying out ${next.name}`, 0.12, 0.3, 1.2);
-      if (view) { view.dispose(); const old = $('view'); old.replaceWith(old.cloneNode()); }
+      if (view) { view.dispose(); view = SC.view = null; const old = $('view'); old.replaceWith(old.cloneNode()); }
       map = next; g = SC.makeGame(map); await step('Raising the buildings and planting the trees', 0.3, 0.86, 5);
-      view = SC.makeView($('view'), map, g.world); SC.game = g; SC.view = view; // for tests and tinkering from the console
+      view = await SC.makeView($('view'), map, g.world); SC.game = g; SC.view = view; // for tests and tinkering from the console
       idle(); await step('Opening the paths', 0.86, 1, 1.2); draw(1 / 60); await beat(); busy = false; return true;
     } catch (err) { console.error(err); show('broken'); return false; }
   }

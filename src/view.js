@@ -5,7 +5,7 @@
   // The same picture then takes far fewer draws, and the graphics chip works out each corner once and skips the patches out of view.
   // Left alone: anything see-through that is not laid flat on the ground, hidden, named, with parts of its own, or marked userData.moves.
   const FULL = 6000, SMALL = 90; // Triangles that make a patch worth cutting in two, and how many metres across it must be.
-  function join(scene) {
+  async function join(scene, rest) {
     const T = THREE, sets = new Map(), N = new T.Matrix3(), shared = new Map(); scene.updateMatrixWorld(true);
     // Plain coloured materials that differ only in colour become one, with the colour kept at each corner.
     const same = (m) => {
@@ -29,7 +29,7 @@
         const long = Math.max(x1 - x0, z1 - z0); if (to - from < FULL || long < SMALL) return weld(scene, list, mat, kinds, tint, a, N, who, tri, order, from, to);
         const by = x1 - x0 > z1 - z0 ? mx : mz, mid = (by === mx ? x0 + x1 : z0 + z1) / 2, left = [], right = []; for (let i = from; i < to; i++) (by[order[i]] < mid ? left : right).push(order[i]); order.set(left, from); order.set(right, from + left.length); cut(from, from + left.length); cut(from + left.length, to);
       };
-      if (n) cut(0, n); for (const o of list) o.parent.remove(o);
+      if (n) cut(0, n); for (const o of list) o.parent.remove(o); list.length = 0; if (n > 60000) await rest();
     }
     // What is left standing still need not have its place worked out again every frame.
     scene.traverse((o) => { if (o.isMesh && !o.material.transparent && !o.material.isShaderMaterial && !o.name && !Object.keys(o.userData).length) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
@@ -52,6 +52,8 @@
     }
     const { used, index } = SC.corners(v, count, wide, SC.stepsOf(kinds)), g = new T.BufferGeometry(); w = 0;
     for (const [k, s, Kind, norm] of kinds) { const out = new Kind(used * s); for (let i = 0; i < used; i++) for (let j = 0; j < s; j++) out[i * s + j] = v[i * wide + w + j]; g.setAttribute(k, new T.BufferAttribute(out, s, norm)); w += s; }
+    // Sight lines need only the places of the corners. On a phone the rest is let go once the graphics chip has it.
+    if (SC.lite) for (const k in g.attributes) if (k !== 'position') g.attributes[k].onUpload(function () { this.array = null; });
     g.setIndex(index); const m = new T.Mesh(g, mat); Object.assign(m, { renderOrder: a.renderOrder, castShadow: a.castShadow, receiveShadow: a.receiveShadow }); m.layers.mask = a.layers.mask; scene.add(m);
   }
 
@@ -93,7 +95,7 @@
     gl.shadowMap.render = function (lights, ...a) { show(); const some = lights.filter((l) => l === fine); if (!some.length || !fine.shadow.needsUpdate) return old.call(this, lights, ...a); trees.few(true); old.call(this, some, ...a); trees.few(false); old.call(this, lights.filter((l) => l !== fine), ...a); };
     // Small things far off, and whatever is behind the eye or behind a building, are left out. busy: the rider is moving, so take on less. near: how much of the usual distance small things are drawn to.
     return (cam, busy, near = 1) => {
-      for (const o of warm) o.frustumCulled = true; warm.length = 0; for (let i = busy ? 1 : 5; rest.length && (i > 0 || (first && rank.get(rest[rest.length - 1]) === 2)); i--) { const o = rest.pop(); o.frustumCulled = false; warm.push(o); if (rank.get(o)) i--; } first = false; // A new material brings new pictures, so it counts twice.
+      for (const o of warm) o.frustumCulled = true; warm.length = 0; for (let i = SC.roomy() ? (busy ? 1 : 5) : 0; rest.length && (i > 0 || (first && rank.get(rest[rest.length - 1]) === 2)); i--) { const o = rest.pop(); o.frustumCulled = false; warm.push(o); if (rank.get(o)) i--; } first = false; // A new material brings new pictures, so it counts twice.
       cam.getWorldDirection(look); const { x, y, z } = cam.position, lx = look.x, lz = look.z, flat = Math.abs(look.y) < 0.5;
       for (const q of list) {
         if (flat && ((lx > 0 ? q.b : q.a) - x) * lx + ((lz > 0 ? q.d : q.c) - z) * lz < -12) continue;
@@ -143,7 +145,7 @@
     };
   }
 
-  SC.makeView = function (canvas, map, world) {
+  SC.makeView = async function (canvas, map, world) {
     const T = THREE, gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     gl.outputEncoding = T.sRGBEncoding; SC.filmCurve(gl.capabilities.isWebGL2); gl.toneMapping = T.CustomToneMapping; gl.toneMappingExposure = 0.74; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap;
     const scene = new T.Scene(), cam = new T.PerspectiveCamera(62, 1, 0.2, 2600), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -165,7 +167,7 @@
       for (const p of gl.info.programs) { if (known.has(p)) continue; known.add(p); const none = p.getUniforms(), List = none.constructor; p.getUniforms = () => { if (handing) return none; const list = new List(ctx, p.program); p.getUniforms = () => list; return list; }; }
       scene.traverse((o) => { for (const m of [].concat(o.material || [])) gl.properties.get(m).currentProgram = undefined; });
     };
-    const rise = world.land.height, land = SC.buildScene(map, scene, world), _0 = ready(), trees = SC.buildTrees(world, scene), _ = SC.buildFurniture(world, scene), _1 = ready(), jets = SC.buildLandmarks(map, scene, world.land), _2 = join(scene), fixed = scene.children.length, people = SC.makePeople(scene, world.land), patches = SC.makePatches(scene, world.land), movers = scene.children.slice(fixed), cover = makeCover(SC.hides || []), hide = makeHiding(scene, gl, cover, trees, close); SC.hidden = (cam, ...box) => cover.at(cam.position) && cover.hides(...box);
+    const rise = world.land.height, rest = () => SC.lite && SC.breath(), land = await SC.buildScene(map, scene, world), _0 = ready(), _3 = await rest(), trees = SC.buildTrees(world, scene), _ = SC.buildFurniture(world, scene), _1 = ready(), jets = SC.buildLandmarks(map, scene, world.land), _4 = await rest(), _2 = await join(scene, rest), _5 = await rest(), fixed = scene.children.length, people = SC.makePeople(scene, world.land), patches = SC.makePatches(scene, world.land), movers = scene.children.slice(fixed), cover = makeCover(SC.hides || []), hide = makeHiding(scene, gl, cover, trees, close); SC.hidden = (cam, ...box) => cover.at(cam.position) && cover.hides(...box);
 
     // A soft column of light over the door you need.
     const beamTex = SC.canvasTexture(4, 128, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,.85)'); c.fillStyle = g; c.fillRect(0, 0, w, h); }, false);
@@ -291,7 +293,7 @@
       },
       draw(g, dt) {
         const began = performance.now(); settle(dt); if (snap) pace.age = 0;
-        setSky(SC.skyNow(g)); camera(g, dt); people(g); patches.draw(g);
+        SC.tidy(); setSky(SC.skyNow(g)); camera(g, dt); people(g); patches.draw(g);
         const on = g.mode !== 'title' && g.mode !== 'report', d = on && g.dest(); beam.visible = ring.visible = !!d;
         if (d) { const far = Math.hypot(d.x - g.me.x, d.y - g.me.y); const y = rise(d.x, d.y); beam.position.set(d.x, y, d.y); ring.position.set(d.x, y + 0.04, d.y); beam.material.opacity = SC.clamp((far - 4) / 40, 0.12, 0.6); ring.scale.setScalar(1 + (calm ? 0 : Math.sin(g.time * 4) * 0.05)); }
         posts.forEach(([b, o], i) => { const p = on && g.style === 'roam' && !g.errand && g.offers[i]; b.visible = o.visible = !!p; if (!p) return; const y = rise(p.x, p.y); b.position.set(p.x, y, p.y); o.position.set(p.x, y + 0.04, p.y); b.material.opacity = SC.clamp((Math.hypot(p.x - g.me.x, p.y - g.me.y) - 4) / 60, 0.1, 0.45); });

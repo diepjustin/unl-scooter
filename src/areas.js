@@ -48,19 +48,19 @@
     for (const l of all()) if (l && was.get(l) !== JSON.stringify(l)) l.shaped = true;
   };
 
-  SC.buildAreas = function (map, scene, world) {
+  SC.buildAreas = async function (map, scene, world) {
     const G = T(), { land } = world, chunks = new Map(), mat = SC.wallLight(new G.MeshLambertMaterial({ vertexColors: true, side: G.DoubleSide, map: SC.canvasTexture(2, 2, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 2, 2); }) }), false);
     const k = {
       map, scene, land, world, G, at: SC.at, tint: SC.tint, box: (w, h, d) => new G.BoxGeometry(w, h, d), rod: (a, b, h, n = 10) => new G.CylinderGeometry(a, b, h, n), ball: (r, n = 12) => new G.SphereGeometry(r, n, Math.round(n * 0.7)),
       // parts: [[geometry, '#colour', matrix], ...] with y up from the ground at x, y. dir turns the whole thing (0 faces east, as in the map). They are joined into a few big meshes, so use as many as you like.
-      add(parts, x, y, dir = 0, lift = 0) { const key = Math.floor(x / CHUNK) + ',' + Math.floor(y / CHUNK), M = SC.at(x, land.height(x, y) + lift, y, 0, -dir, 0); if (!chunks.has(key)) chunks.set(key, []); for (const [g, c, m] of parts) chunks.get(key).push([g, c, m ? M.clone().multiply(m) : M]); },
+      add(parts, x, y, dir = 0, lift = 0) { const key = Math.floor(x / CHUNK) + ',' + Math.floor(y / CHUNK), M = SC.at(x, land.height(x, y) + lift, y, 0, -dir, 0); if (!chunks.has(key)) chunks.set(key, new SC.Pile()); const pile = chunks.get(key); for (const [g, c, m] of parts) pile.add(g, c, m ? M.clone().multiply(m) : M); },
       // A flat picture or sign: draw(ctx, w, h) at px size, w by h metres, centred at height z, facing dir. clear keeps see-through parts.
       panel(draw, px, py, w, h, x, y, z, dir, { clear = false, both = false, glow = false } = {}) { const t = SC.canvasTexture(px, py, draw, false), o = { map: t, transparent: false, alphaTest: clear ? 0.4 : 0, side: both ? G.DoubleSide : G.FrontSide }, m = new G.Mesh(new G.PlaneGeometry(w, h), glow ? new G.MeshBasicMaterial(o) : new G.MeshLambertMaterial(o)); m.position.set(x, land.height(x, y) + z, y); m.rotation.y = Math.PI / 2 - dir; m.receiveShadow = true; scene.add(m); return m; },
       // A wall along points at one height above the ground, with thickness.
       wall(p, h, thick, col, { cap, y0 = -0.4 } = {}) { for (let i = 1; i < p.length; i++) { const [a, b] = [p[i - 1], p[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, d = Math.atan2(b[1] - a[1], b[0] - a[0]); k.add([[k.box(L + thick * 0.5, h - y0, thick), col, SC.at(0, (h + y0) / 2, 0)], ...(cap ? [[k.box(L + thick * 0.7, 0.12, thick + 0.12), cap, SC.at(0, h + 0.05, 0)]] : [])], x, y, d); } },
     };
-    for (const a of SC.AREAS) if (a.map === map.id && a.build) a.build(k);
-    for (const parts of chunks.values()) { const g = SC.fuse(parts); g.setAttribute('uv', new G.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); const m = new G.Mesh(g, mat); m.castShadow = m.receiveShadow = true; scene.add(m); }
+    for (const a of SC.AREAS) if (a.map === map.id && a.build) { a.build(k); if (SC.lite) await SC.breath(); }
+    for (const pile of chunks.values()) { const g = pile.shape(); g.setAttribute('uv', new G.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); const m = new G.Mesh(g, mat); m.castShadow = m.receiveShadow = true; scene.add(m); }
   };
 
   // Centennial Mall south of Q Street: the clay paver square, its stone seats, and the long view to the Capitol.

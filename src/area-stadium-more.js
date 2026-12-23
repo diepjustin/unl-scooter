@@ -116,10 +116,10 @@
     const lot = k.map.areas.find((a) => a.k === 'parking' && a.p[0][0] === 262.4);
     if (lot) {
       { const s = new SC.Soup(); s.flat([lot.p], 0, 9, [0.74, 0.77, 0.82]); show(SC.drape(s, land), SC.groundMaterial(SC.groundTextures().tar, '#ffffff', true, 'base'), -21.7); }
-      const X0 = 168, Z0 = 312, LW = 96, LH = 132, r = SC.rng(81), soft = (c, x, y, a, b, col, q) => { c.save(); c.translate(x, y); c.scale(a, b); const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(${col},${q})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore(); };
+      const X0 = 168, Z0 = 312, LW = 96, LH = 132, soft = (c, x, y, a, b, col, q) => { c.save(); c.translate(x, y); c.scale(a, b); const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(${col},${q})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore(); };
       const inside = (x, z) => { let on = false; const p = lot.p; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) on = !on; return on; }, clip = (c) => { c.beginPath(); lot.p.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](p[0] - X0, p[1] - Z0)); c.closePath(); c.clip(); };
       lay(-21.6, LW, LH, 14, (c) => {
-        clip(c); for (let i = 0; i < 260; i++) soft(c, r() * LW, r() * LH, 2 + r() * 7, 2 + r() * 9, r() < 0.5 ? '150,150,148' : '34,36,40', 0.05 + r() * 0.09);
+        const r = SC.rng(81); clip(c); for (let i = 0; i < 260; i++) soft(c, r() * LW, r() * LH, 2 + r() * 7, 2 + r() * 9, r() < 0.5 ? '150,150,148' : '34,36,40', 0.05 + r() * 0.09);
         for (const x of [180, 197.5, 215.5, 235, 253.6]) for (const d of [-1.7, -0.6, 0.7, 1.8]) for (let y = 0; y < LH; y += 6) soft(c, x - X0 + d, y, 0.55, 7, '168,166,160', 0.07 + r() * 0.06); // where wheels have worn the lanes pale
         for (const [x, y0, y1] of ROWS) for (let y = y0; y < y1; y += STALL) { const n = (r() * 4) | 0; for (let i = 0; i < n; i++) soft(c, x - X0 + (r() - 0.5) * 2.6, y - Z0 + STALL / 2 + (r() - 0.5) * 0.7, 0.2 + r() * 0.5, 0.2 + r() * 0.45, '18,17,18', 0.25 + r() * 0.35); }
         for (const [x, y, w, h, q] of [[178.4, 392, 3.6, 7, 0.4], [213, 361, 5, 3.2, 0.34], [233.6, 402, 3, 9, 0.38], [252, 345, 4.2, 6, 0.3], [196, 421, 7, 3, 0.36], [234, 330, 5.5, 4, 0.3]]) { R(c, `rgba(26,28,31,${q})`, x - X0, y - Z0, w, h); c.strokeStyle = 'rgba(14,14,16,.5)'; c.lineWidth = 0.09; c.strokeRect(x - X0, y - Z0, w, h); }
