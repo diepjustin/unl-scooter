@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Right of Way</title>
+<meta name="claude:search" content="Right of Way is a 3D browser game about riding a scooter across the University of Nebraska-Lincoln without being late to class. Pick City Campus or East Campus and the residence hall you live in, then ride between real buildings for five days, dodge students and cars, walk your scooter through Pedestrian Priority Zones, and decide what to do when you hit someone on foot. Or play On Foot and dodge the riders, or Free Roam for close-call points on a scooter, bike, unicycle, rollerblades or skateboard. A campus racing and story game with street-sign styling, similar to Late for Class.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" id="font" href="https://fonts.googleapis.com/css2?family=Overpass:wght@500;700;900&display=swap" media="print" onload="this.media='all'">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 356'%3E%3Cpath d='M36 14H364Q392 14 378 38L219 328Q200 358 181 328L22 38Q8 14 36 14Z' fill='%23b5121f'/%3E%3Cpath d='M84 56H316Q328 56 322 67L209 272Q200 288 191 272L78 67Q72 56 84 56Z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<canvas id="view" role="img" aria-label="Campus, seen from behind you"></canvas>
+
+<section id="load" class="screen">
+  <svg class="logo" viewBox="0 0 400 356" aria-hidden="true"><use href="#logo"/></svg>
+  <div class="slip sign"><h2 class="unseen">Right of Way</h2><p id="lSay" role="status">Unfolding the map</p><div class="bar" aria-hidden="true"><i id="lBar"></i></div></div>
+</section>
+<script>
+// The bar moves as each part of the game comes down. The rest of its way is in ui.js.
+(function () { var n = 0, bar = document.getElementById('lBar'); document.addEventListener('load', function (e) { if (e.target.tagName === 'SCRIPT') { n++; bar.style.transform = 'scaleX(' + Math.min(0.12, n / 700) + ')'; } }, true); })();
+</script>
+
+<div id="hud" hidden>
+  <div class="corner"><div class="dest sign"><strong id="hName"></strong><span id="hCourse"></span></div>
+    <button id="pause" class="round" aria-label="Pause"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h3.4v14H5zM11.6 3H15v14h-3.4z"/></svg></button></div>
+  <div class="mid">
+    <div class="way"><svg id="hArrow" viewBox="-50 -50 100 100" aria-hidden="true"><path d="M0-42 32 26 0 12-32 26Z"/></svg><span id="hDist"></span></div>
+    <p id="zone" class="sign" hidden></p>
+    <p id="toast" role="status"></p>
+  </div>
+  <div class="clock sign" id="hClock"><strong id="hTime"></strong><span id="hWhen"></span></div>
+  <div id="warn" hidden><svg viewBox="-50 -50 100 100" aria-hidden="true"><path d="M-42 0 26-32 12 0 26 32Z"/></svg><span></span></div>
+  <button id="mini" aria-label="Open the campus map"><canvas></canvas></button>
+  <div class="charge" id="hCharge"><label for="hBoost" id="hBoostName">Boost</label><meter id="hBoost" min="0" max="100" value="100"></meter></div>
+  <p id="hint" role="status"></p>
+</div>
+
+<div id="touch" hidden>
+  <div id="stick"><i></i></div>
+  <div class="pads"><button id="tWalk">Walk</button><button id="tLook">Look back</button><button id="tBell">Bell</button><button id="tBoost">Boost</button></div>
+</div>
+
+<div id="mapWrap" hidden><canvas id="map" role="img" aria-label="Map of campus"></canvas><p><span id="mHelp"></span> <span class="shut"><kbd>M</kbd> closes the map.</span></p><div class="find" hidden><label for="mGo">Go to</label><select id="mGo"></select><button id="mWarp">Go</button></div><button id="mShut" class="round" aria-label="Close the map">×</button></div>
+
+<section id="title" class="screen" hidden>
+  <h1 aria-label="Right of Way">
+    <svg viewBox="0 0 400 356" aria-hidden="true">
+      <g id="logo">
+      <path d="M36 14H364Q392 14 378 38L219 328Q200 358 181 328L22 38Q8 14 36 14Z" fill="#b5121f" stroke="#fff" stroke-width="6"/>
+      <path d="M84 56H316Q328 56 322 67L209 272Q200 288 191 272L78 67Q72 56 84 56Z" fill="#fff"/>
+      <g text-anchor="middle" fill="#b5121f" font-family="Overpass,Arial,sans-serif" font-weight="900"><text x="200" y="117" font-size="58">Right</text><text x="200" y="156" font-size="36">of</text><text x="200" y="200" font-size="42">Way</text></g>
+      </g>
+    </svg>
+  </h1>
+  <div class="menu">
+    <p class="lead">Ride anywhere on campus. Close calls score points, and hitting someone loses them.</p>
+    <button id="start" class="main">Play</button>
+    <button id="resume" hidden>Continue</button>
+    <button id="tune">Settings</button>
+  </div>
+  <dl class="keys sign">
+    <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Go, steer, brake</dd></div>
+    <div><dt><kbd>Shift</kbd></dt><dd>Boost</dd></div>
+    <div><dt><kbd>Space</kbd></dt><dd>Ring the bell</dd></div>
+    <div><dt><kbd>E</kbd></dt><dd>Change rides</dd></div>
+    <div><dt><kbd>M</kbd></dt><dd>Campus map</dd></div>
+    <div><dt><kbd>H</kbd></dt><dd>Hide the signs</dd></div>
+    <div><dt><kbd>Esc</kbd></dt><dd>Pause</dd></div>
+  </dl>
+  <div class="fine"><p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. An unofficial fan game, not affiliated with the University of Nebraska-Lincoln.</p>
+    <details><summary>Where the rest comes from</summary><p>Ground and building heights come from the U.S. Geological Survey. Trees come from UNL’s public tree inventory and USGS and USDA aerial surveys. The people and their stories are made up. The riding rules come from UNL’s <a href="https://bf.unl.edu/policies/mobility-policy/">mobility policy</a>, and the zone edges are approximate.</p></details></div>
+</section>
+
+<section id="pick" class="screen" aria-labelledby="pHead" hidden>
+  <div class="choose sign">
+    <h2 id="pHead">How are you getting there?</h2>
+    <div id="pStyle" role="group" aria-label="Mode">
+      <button value="wheels"><b>On Wheels</b><span>You have the scooter. Get to class without hitting anyone.</span></button>
+      <button value="foot"><b>On Foot</b><span>Everyone else has wheels. Get to class without being hit.</span></button>
+      <button value="roam"><b>Free Roam</b><span>No class. Run errands, stamp every hall, and score close calls.</span></button>
+    </div>
+    <p id="pSay" aria-hidden="true"></p>
+    <div class="gear" id="pGear" hidden>
+      <div id="pRide" role="group" aria-label="Ride"></div>
+      <div id="pSky" role="group" aria-label="Weather"></div>
+    </div>
+    <div class="where">
+      <div class="side">
+        <div id="pCampus" role="group" aria-label="Campus"><button value="city">City Campus</button><button value="east">East Campus</button></div>
+        <p id="pAbout" role="status"></p>
+        <div id="pHalls" role="radiogroup" aria-label="Residence hall"></div>
+      </div>
+      <canvas id="pMap" aria-hidden="true"></canvas>
+    </div>
+    <div class="go"><button id="ride" class="main"></button><button id="back">Back</button></div>
+  </div>
+</section>
+
+<section id="brief" class="screen" aria-labelledby="bName" hidden>
+  <div class="phone"><header id="bDay"></header><p id="bMore" hidden>Scroll up for earlier messages</p><div id="bTexts" class="texts"></div><div id="bLast" class="texts"></div><canvas id="bMap" role="img" aria-label="The way to class"></canvas></div>
+  <div class="next sign"><p id="bWhen"></p><h2 id="bName"></h2><p id="bCourse"></p><p id="bNote"></p><button id="go" class="main">Go</button></div>
+</section>
+
+<section id="scene" class="screen" aria-labelledby="sName" hidden aria-live="polite">
+  <div class="talk sign">
+    <h2 id="sName"></h2><p id="sWho"></p><blockquote id="sSay"></blockquote>
+    <div id="sPick"></div>
+  </div>
+</section>
+
+<section id="done" class="screen" aria-labelledby="dHead" hidden>
+  <div class="slip sign"><b id="dGrade"></b><div><h2 id="dHead"></h2><p id="dText"></p></div><ul id="dNews"></ul><div class="week"><p aria-hidden="true"><i>Mon</i><i>Tue</i><i>Wed</i><i>Thu</i><i>Fri</i></p><ol id="dWeek" aria-label="Grades this week"></ol></div><button id="next" class="main"></button></div>
+</section>
+
+<section id="report" class="screen" aria-labelledby="eTitle" hidden>
+  <div class="end sign" id="eCard"><h2 id="eTitle"></h2><div id="eTabs" role="group" aria-label="Parts of the report" hidden><button value="week">Your week</button><button value="people">People</button><button value="rules">Rules</button></div><p id="eText"></p><div class="week"><p aria-hidden="true"><i>Mon</i><i>Tue</i><i>Wed</i><i>Thu</i><i>Fri</i></p><ol id="eWeek" aria-label="Grades this week"></ol></div><p id="eStats"></p><ul id="ePeople" aria-label="People"></ul><div class="policy"><p id="eRules"></p><p><a href="https://bf.unl.edu/policies/mobility-policy/">Read UNL’s mobility policy</a></p></div><div class="go"><button id="again" class="main">Play another week</button><button id="copy">Copy result</button></div></div>
+</section>
+
+<section id="paused" class="screen" role="dialog" aria-modal="true" aria-labelledby="zHead" hidden>
+  <div class="slip sign"><h2 id="zHead">Paused</h2><button id="unpause" class="main">Keep going</button><button id="tune2">Settings</button><button id="mute">Sound: on</button><button id="photo">Save a picture</button><button id="quit">Back to title</button></div>
+</section>
+
+<section id="settings" class="screen" role="dialog" aria-modal="true" aria-labelledby="oHead" hidden>
+  <div class="slip sign"><h2 id="oHead">Settings</h2><div class="opt"><label for="oSound">Sound</label><input id="oSound" type="range" min="0" max="100" step="5"></div><div id="oRest"></div><button id="oDone" class="main">Done</button></div>
+</section>
+
+<p id="broken" hidden>This game needs WebGL and an internet connection to load its 3D library. Try reloading, or open it in a current version of Chrome, Edge, Firefox or Safari.</p>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==" crossorigin="anonymous"></script>
+<script src="src/campus-data.js"></script>
+<script src="src/east-data.js"></script>
+<script src="src/land.js"></script>
+<script src="src/landmarks.js"></script>
+<script src="src/changes.js"></script>
+<script src="src/areas.js"></script>
+<script src="src/area-core-north.js"></script>
+<script src="src/area-north.js"></script>
+<script src="src/area-north-halls.js"></script>
+<script src="src/area-north-core.js"></script>
+<script src="src/area-north-hawks.js"></script>
+<script src="src/area-north-vine.js"></script>
+<script src="src/area-north-plant.js"></script>
+<script src="src/area-ec-west.js"></script>
+<script src="src/area-arts-west.js"></script>
+<script src="src/area-greek.js"></script>
+<script src="src/area-greek2.js"></script><script src="src/area-city-gaps.js"></script>
+<script src="src/area-stadium.js"></script>
+<script src="src/area-stadium-site.js"></script>
+<script src="src/area-stadium-more.js"></script>
+<script src="src/area-haymarket.js"></script>
+<script src="src/area-details-city.js"></script>
+<script src="src/area-details-east.js"></script>
+<script src="src/area-east-edge.js"></script>
+<script src="src/area-core-south.js"></script>
+<script src="src/area-core-south2.js"></script>
+<script src="src/area-core-more.js"></script>
+<script src="src/area-doors.js"></script>
+<script src="src/area-icons.js"></script>
+<script src="src/area-icons2.js"></script>
+<script src="src/area-life.js"></script>
+<script src="src/area-link.js"></script>
+<script src="src/area-ec-east.js"></script>
+<script src="src/area-ec-more.js"></script>
+<script src="src/area-ec-edge.js"></script>
+<script src="src/area-ec-icons.js"></script>
+<script src="src/area-ec-icons2.js"></script>
+<script src="src/passages.js"></script>
+<script src="src/car-shapes.js"></script>
+<script src="src/vehicles.js"></script>
+<script src="src/furniture.js"></script>
+<script src="src/signs.js"></script>
+<script src="src/trees-data.js"></script>
+<script src="src/world.js"></script>
+<script src="src/traffic.js"></script>
+<script src="src/story.js"></script>
+<script src="src/story-foot.js"></script>
+<script src="src/cast.js"></script>
+<script src="src/foot.js"></script>
+<script src="src/errands.js"></script>
+<script src="src/roam.js"></script>
+<script src="src/game.js"></script>
+<script src="src/skyline.js"></script>
+<script src="src/beyond.js"></script>
+<script src="src/scene.js"></script>
+<script src="src/light.js"></script>
+<script src="src/wall-light.js"></script>
+<script src="src/capitol.js"></script>
+<script src="src/ground.js"></script>
+<script src="src/ground-detail.js"></script>
+<script src="src/facades.js"></script>
+<script src="src/walls.js"></script>
+<script src="src/walls-core.js"></script>
+<script src="src/walls-today.js"></script>
+<script src="src/looks-union.js"></script>
+<script src="src/looks-core.js"></script>
+<script src="src/looks-stadium.js"></script>
+<script src="src/looks-north.js"></script>
+<script src="src/looks-edge.js"></script>
+<script src="src/heights-data.js"></script>
+<script src="src/looks.js"></script>
+<script src="src/looks-east.js"></script>
+<script src="src/pieces.js"></script>
+<script src="src/parts.js"></script>
+<script src="src/buildings.js"></script>
+<script src="src/marks-today.js"></script>
+<script src="src/props.js"></script>
+<script src="src/tree-kinds.js"></script>
+<script src="src/trees.js"></script>
+<script src="src/people-parts.js"></script>
+<script src="src/people.js"></script>
+<script src="src/view.js"></script>
+<script src="src/map.js"></script>
+<script src="src/sound.js"></script>
+<script src="src/ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+// The shape of the ground, from real survey heights on a 10 m grid. Everything that stands on campus asks this for its height.
+(function (SC) {
+  'use strict';
+  SC.makeLand = function (map) {
+    const { nx, ny, step, v, x: x0, y: y0, far } = map.land, clamp = SC.clamp, x1 = x0 + (nx - 1) * step, y1 = y0 + (ny - 1) * step;
+    const at = (i, j) => v[clamp(j, 0, ny - 1) * nx + clamp(i, 0, nx - 1)] / 100;
+    // Each cell is two triangles, split the same way as the drawn ground, so feet and wheels sit exactly on it.
+    function near(x, y) {
+      const X = clamp((x - x0) / step, 0, nx - 1.0001), Y = clamp((y - y0) / step, 0, ny - 1.0001), i = X | 0, j = Y | 0, fx = X - i, fy = Y - j, b = at(i + 1, j), c = at(i, j + 1);
+      if (fx + fy <= 1) { const a = at(i, j); return a + (b - a) * fx + (c - a) * fy; }
+      const d = at(i + 1, j + 1); return d + (c - d) * (1 - fx) + (b - d) * (1 - fy);
+    }
+    function away(x, y) {
+      const X = clamp((x - far.x) / far.step, 0, far.nx - 1.0001), mid = far.y + ((far.ny - 1) * far.step) / 2, Y = clamp((mid + (y - mid) / 1.3214 - far.y) / far.step, 0, far.ny - 1.0001), i = X | 0, j = Y | 0, fx = X - i, fy = Y - j, h = (a, b) => far.v[b * far.nx + a] / 100;
+      return (h(i, j) * (1 - fx) + h(i + 1, j) * fx) * (1 - fy) + (h(i, j + 1) * (1 - fx) + h(i + 1, j + 1) * fx) * fy;
+    }
+    // Past the close survey a coarser one takes over, eased in so there is no step where they meet.
+    function height(x, y) {
+      const cx = clamp(x, x0, x1), cy = clamp(y, y0, y1), d = Math.hypot(x - cx, y - cy); if (!d) return near(x, y);
+      return away(x, y) + (near(cx, cy) - away(cx, cy)) * Math.max(0, 1 - d / 160);
+    }
+    const tilt = (x, y) => [(height(x + 6, y) - height(x - 6, y)) / 12, (height(x, y + 6) - height(x, y - 6)) / 12];
+    const normal = (x, y) => { const [a, b] = tilt(x, y), m = Math.hypot(a, 1, b); return [-a / m, 1 / m, -b / m]; };
+    // Rise per metre when heading one way: 0.05 is a 5% climb.
+    const grade = (x, y, dir) => { const [a, b] = tilt(x, y); return a * Math.cos(dir) + b * Math.sin(dir); };
+    return { nx, ny, step, x0, y0, x1, y1, far, height, normal, grade };
+  };
+})((globalThis.SC = globalThis.SC || {}));
