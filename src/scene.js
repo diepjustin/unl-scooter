@@ -9,6 +9,13 @@
   // stay on the graphics chip. A picture let go is painted again when it next comes into view. Building also stops for breath now and then, so the phone can clear up.
   SC.lite = Math.min(globalThis.innerWidth || 1e4, globalThis.innerHeight || 1e4) < 600 || !!globalThis.matchMedia?.('(pointer: coarse)').matches;
   SC.breath = () => new Promise((r) => setTimeout(r));
+  // Building goes in short turns, so a tap on the title screen is answered while campus goes up behind it. far: how much of the work is done, from 0 to 1.
+  let bell, begun = 0; const TURN = 14, calls = [];
+  SC.turn = (far) => {
+    if (far) SC.onFar?.(far); if (performance.now() - begun < TURN) return undefined;
+    if (!bell) { bell = new MessageChannel(); bell.port1.onmessage = () => { begun = performance.now(); calls.shift()(); }; }
+    return new Promise((r) => { calls.push(r); bell.port2.postMessage(0); });
+  };
   // How a picture is painted: by the processor (plain), or by the graphics chip. Phones always use the processor. Safari there does the chip's painting
   // in a program of its own, and the game's million or so small strokes would wait some 20 seconds on it.
   SC.brush = (c, plain) => c.getContext('2d', plain || SC.lite ? { willReadFrequently: true } : undefined);
@@ -22,20 +29,23 @@
   // A chip that can't read packed ones holds only the lately seen, up to ROOM bytes, and the rest are painted when they come into view.
   const waiting = [], kept = new Set(); let ROOM = 150e6, unsent = 0, total = 0, now = 0, redo = false;
   SC.letGo = function (t, again) {
+    if (!SC.lite) t.arrive = (q) => { t.image = q; t.isDataTexture = true; t.needsUpdate = true; }; // from a painter, as plain points
     if (!SC.lite || redo) return t; let held = t.image, version = t.version, used = 0, size = 0, turn = false; const exact = t.type === T().UnsignedShort565Type; t.again = again;
-    const empty = () => { if (held) held.width = held.height = 0; held = null; }, pack = (c) => { const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data, q = (exact ? SC.packShort : SC.pack)(new Uint32Array(d.buffer), w, h, turn); SC.free(d); return q; };
+    const empty = () => { if (held) held.width = held.height = 0; held = null; if (t.mipmaps.length) t.mipmaps = []; }, pack = (c) => { const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data, q = (exact ? SC.packShort : SC.pack)(new Uint32Array(d.buffer), w, h, turn); SC.free(d); return q; };
     const hold = (q) => { empty(); held = q; if (q.sizes) t.mipmaps = q.sizes; };
     Object.defineProperty(t, 'image', { configurable: true, get: () => { if (!held) { redo = true; try { held = t.again(); } finally { redo = false; } } if ((t.isCompressedTexture || t.isDataTexture) && held.getContext) hold(pack(held)); return held; }, set: (v) => { held = v; } });
     // Three.js looks at the version each time it draws with a picture, which tells when it was last seen.
     Object.defineProperty(t, 'version', { configurable: true, get: () => { used = now; return version; }, set: (v) => { version = v; } });
     t.onUpdate = () => { if (!held) return; total -= size; size = held.width * held.height * (t.isCompressedTexture ? (t.format === T().RGB_ETC2_Format ? 0.67 : 1.34) : exact ? 2.7 : 5.3); total += size; kept.add(t); empty(); };
+    // A packed picture, made here or by a painter, goes to the chip.
+    t.arrive = (q) => { if (size || !SC.chip) return; ROOM = 400e6; if (t.flipY) { turn = true; t.flipY = false; } hold(q); if (exact) { t.isDataTexture = true; t.unpackAlignment = 2; } else { t.isCompressedTexture = true; t.generateMipmaps = false; t.format = q.clear ? T().RGBA_ETC2_EAC_Format : T().RGB_ETC2_Format; } SC.chip.initTexture(t); };
     t.addEventListener('dispose', () => { total -= size; size = 0; kept.delete(t); }); t.idle = () => now - used; t.empty = empty; t.give = (c) => { if (size || held) c.width = c.height = 0; else held = c; };
     // Once all its settings are known. The colours of a relief are numbers, so each point there is kept exact.
     t.sendOff = () => {
       if (!held || size) return; const chip = SC.chip; if (!chip || !chip.extensions.has('WEBGL_compressed_texture_etc')) { empty(); return; }
-      ROOM = 400e6; turn = t.flipY; const q = pack(held); hold(q); t.flipY = false; if (exact) { t.isDataTexture = true; t.unpackAlignment = 2; } else { t.isCompressedTexture = true; t.generateMipmaps = false; t.format = q.clear ? T().RGBA_ETC2_EAC_Format : T().RGB_ETC2_Format; } chip.initTexture(t);
+      if (SC.painter.pack(held, t.big, t.flipY, exact, t.arrive, () => t.arrive(pack(t.again())))) { empty(); return; } turn = t.flipY; if (t.big) held = SC.half(held); t.arrive(pack(held));
     };
-    unsent += held.width * held.height; waiting.push(t); if (unsent > 4e6) SC.sendOff(1); return t;
+    t.send = () => { unsent += held.width * held.height; waiting.push(t); if (unsent > 4e6) SC.sendOff(1); }; if (held) t.send(); return t;
   };
   // The newest picture waits (hold: 1), as it has not been given all its settings yet.
   SC.sendOff = (hold = 0) => { unsent = 0; for (const t of waiting.splice(0, waiting.length - hold)) t.sendOff(); };
@@ -44,9 +54,12 @@
   SC.roomy = () => !SC.lite || total < ROOM * 0.6;
   SC.pictures = () => [kept.size, Math.round(total / 1e6)];
   // Small pictures are painted by the processor (plain: true), which is quicker when they are read back or sent on at once.
+  // While SC.later is a list, pictures are put on it, to be painted one at a time once the shapes are done.
   SC.canvasTexture = function (w, h, draw, repeat = true, plain = false) {
-    const paint = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(SC.brush(c, plain), w, h); return SC.half(c, plain); };
-    const t = SC.letGo(new (T().CanvasTexture)(paint()), paint);
+    const blank = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }, dab = (c) => { draw(SC.brush(c, plain), w, h); return c; }, full = () => dab(blank()), paint = () => SC.half(full(), plain);
+    // A painter halves a large picture as it packs it, which saves the page doing so.
+    const big = SC.lite && !redo && w * h > 512 * 256 && !(w % 2 || h % 2), wait = !redo && SC.later, c = wait ? (SC.lite ? null : blank()) : big ? full() : paint(), t = new (T().CanvasTexture)(c); t.big = big; SC.letGo(t, paint);
+    if (wait) wait.push(c ? () => dab(c) : () => { t.give(big ? full() : paint()); t.send(); });
     if (repeat) t.wrapS = t.wrapT = T().RepeatWrapping;
     t.encoding = T().sRGBEncoding; t.anisotropy = 8;
     return t;
@@ -74,14 +87,15 @@
   };
 
   // Collects triangles, then turns them into one mesh.
+  const WHITE = [1, 1, 1];
   class Soup {
     constructor() { this.p = []; this.n = []; this.u = []; this.c = []; }
     tri(a, b, c, n, ua, ub, uc, col) {
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      if (nx * n[0] + ny * n[1] + nz * n[2] < 0) { [b, c] = [c, b]; [ub, uc] = [uc, ub]; }
-      this.p.push(...a, ...b, ...c); this.n.push(...n, ...n, ...n); this.u.push(...ua, ...ub, ...uc);
-      const k = col || [1, 1, 1]; this.c.push(...k, ...k, ...k);
+      if (nx * n[0] + ny * n[1] + nz * n[2] < 0) { let q = b; b = c; c = q; q = ub; ub = uc; uc = q; }
+      this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); this.n.push(n[0], n[1], n[2], n[0], n[1], n[2], n[0], n[1], n[2]); this.u.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]);
+      const k = col || WHITE, r = k[0], g = k[1], l = k[2]; this.c.push(r, g, l, r, g, l, r, g, l);
     }
     quad(a, b, c, d, n, uv, col) { this.tri(a, b, c, n, uv[0], uv[1], uv[2], col); this.tri(a, c, d, n, uv[0], uv[2], uv[3], col); }
     // A flat polygon at height y with world-aligned texture.
@@ -112,12 +126,14 @@
     }
     // The same triangles in square tiles, so the parts out of view are not drawn.
     tiles(size = 180) {
-      if (this.p.length < 27000) return [this]; const by = new Map();
-      for (let t = 0; t < this.p.length; t += 9) { const k = Math.floor(this.p[t] / size) + ',' + Math.floor(this.p[t + 2] / size); if (!by.has(k)) by.set(k, new Soup()); const s = by.get(k), u = (t / 9) * 6; for (let i = 0; i < 9; i++) { s.p.push(this.p[t + i]); s.n.push(this.n[t + i]); s.c.push(this.c[t + i]); } for (let i = 0; i < 6; i++) s.u.push(this.u[u + i]); }
-      return [...by.values()];
+      const { p, n, u, c } = this, many = p.length / 9; if (many < 3000) return [this]; const by = new Map(), which = new Uint16Array(many), full = [];
+      for (let t = 0; t < many; t++) { const k = Math.floor(p[t * 9] / size) * 65536 + Math.floor(p[t * 9 + 2] / size); let i = by.get(k); if (i === undefined) { by.set(k, i = full.length); full.push(0); } which[t] = i; full[i]++; }
+      const out = full.map((m) => Object.assign(new Soup(), { p: new Float32Array(m * 9), n: new Float32Array(m * 9), u: new Float32Array(m * 6), c: new Float32Array(m * 9) })); full.fill(0);
+      for (let t = 0; t < many; t++) { const s = out[which[t]], at = full[which[t]]++, a = at * 9, b = t * 9; for (let i = 0; i < 9; i++) { s.p[a + i] = p[b + i]; s.n[a + i] = n[b + i]; s.c[a + i] = c[b + i]; } for (let i = 0; i < 6; i++) s.u[at * 6 + i] = u[t * 6 + i]; }
+      return out;
     }
     mesh(mat) {
-      const G = T(), g = new G.BufferGeometry(), f = (a, n) => new G.Float32BufferAttribute(a, n);
+      const G = T(), g = new G.BufferGeometry(), f = (a, n) => (a instanceof Float32Array ? new G.BufferAttribute(a, n) : new G.Float32BufferAttribute(a, n));
       g.setAttribute('position', f(this.p, 3)); g.setAttribute('normal', f(this.n, 3)); g.setAttribute('uv', f(this.u, 2)); g.setAttribute('color', f(this.c, 3));
       g.loose = true; return new G.Mesh(g, mat); // loose: made for this one mesh, so its numbers can go once the mesh has been joined to others.
     }
@@ -125,7 +141,7 @@
   SC.Soup = Soup;
 
   SC.buildScene = async function (map, scene, world) {
-    SC.groundMap(map, world); SC.lawns = []; // Raised lawns built in the area files, so snow reaches them too.
+    const turn = SC.turn; await SC.paintGround(); await turn(0.12); SC.groundMap(map, world); await turn(); SC.lawns = []; // Raised lawns built in the area files, so snow reaches them too.
     const G = T(), mats = {}, sky = [], land = world.land, tex = SC.groundTextures(), { grass: grassTex, snow: snowTex, slab, paver, squares, road, tar } = tex;
     const ground = (soup, t, order, color = '#ffffff', extra) => {
       const { kind, ...rest } = extra || {}, m = Object.assign(SC.groundMaterial(t, color, true, kind || (order <= -28.5 ? 'lawn' : undefined)), rest);
@@ -134,26 +150,26 @@
     };
     const plain = SC.canvasTexture(4, 4, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 4, 4); });
     const LAWN = { kind: 'lawn' }, SLAB = { kind: 'slab' }, BRICK = { kind: 'brick' }, ROAD = { kind: 'road' }, PAINT = { kind: 'paint' }, BARK = { kind: 'mulch' };
-    mats.grass = SC.groundMaterial(grassTex, '#ffffff'); const hills = SC.landMesh(land, mats.grass); hills.renderOrder = -30; scene.add(hills); for (const o of hills.children.slice()) scene.add(o);
+    mats.grass = SC.groundMaterial(grassTex, '#ffffff'); const hills = SC.landMesh(land, mats.grass); hills.renderOrder = -30; scene.add(hills); for (const o of hills.children.slice()) scene.add(o); await turn();
     const by = (k) => map.areas.filter((a) => a.k === k), lines = (...k) => map.ways.filter((w) => k.includes(w.k));
     const lay = (order, t, size, fill, color, extra) => { const s = new Soup(); fill(s, size); if (s.p.length) return ground(s, t, order, color, extra); };
-    mats.garden = lay(-29, grassTex, 9, (s, z) => { for (const a of by('garden')) s.flat([a.p], 0, z, [0.95, 1, 0.9]); }, '#ffffff');
-    mats.field = lay(-28.5, grassTex, 9, (s, z) => { by('field').forEach((a, i) => s.flat([a.p], 0, z, i % 2 ? [1.35, 1.08, 0.75] : [1.6, 1.2, 0.8])); });
-    mats.turf = lay(-28, grassTex, 9, (s, z) => { for (const a of by('pitch')) if (!a.court) s.flat([a.p], 0, z, [0.72, 1.02, 0.7]); }, '#ffffff', LAWN);
-    lay(-27.9, plain, 1, (s) => { for (const a of by('pitch')) if (a.court) { const c = SC.tint(a.court); s.flat([a.p], 0, 1, [c.r, c.g, c.b]); } });
-    lay(-27.85, plain, 1, (s) => { for (const a of by('pitch')) if (a.court && a.court !== '#d9c48f') s.ribbon([...a.p, a.p[0]], 0.12, 1); });
+    mats.garden = lay(-29, grassTex, 9, (s, z) => { for (const a of by('garden')) s.flat([a.p], 0, z, [0.95, 1, 0.9]); }, '#ffffff'); await turn();
+    mats.field = lay(-28.5, grassTex, 9, (s, z) => { by('field').forEach((a, i) => s.flat([a.p], 0, z, i % 2 ? [1.35, 1.08, 0.75] : [1.6, 1.2, 0.8])); }); await turn();
+    mats.turf = lay(-28, grassTex, 9, (s, z) => { for (const a of by('pitch')) if (!a.court) s.flat([a.p], 0, z, [0.72, 1.02, 0.7]); }, '#ffffff', LAWN); await turn();
+    lay(-27.9, plain, 1, (s) => { for (const a of by('pitch')) if (a.court) { const c = SC.tint(a.court); s.flat([a.p], 0, 1, [c.r, c.g, c.b]); } }); await turn();
+    lay(-27.85, plain, 1, (s) => { for (const a of by('pitch')) if (a.court && a.court !== '#d9c48f') s.ribbon([...a.p, a.p[0]], 0.12, 1); }); await turn();
     // Mulch rings under the lawn trees, and fallen leaves around the ones that have turned.
     const lawn = world.trees.filter((t) => world.surface(t.x, t.y) === SC.SURF.GRASS);
     // They are laid a little wide, and the ground shader frays them back to a ragged edge.
-    mats.mulch = lay(-27.8, tex.mulch, 1, (s) => { for (const t of lawn) { const r = SC.ringOf(t) * 1.25, q = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; s.quad(...q.map(([x, y]) => [t.x + x * r, 0, t.y + y * r]), [0, 1, 0], q.map(([x, y]) => [x * 1.25, y * 1.25])); } }, '#ffffff', { kind: 'ring' });
-    mats.rows = lay(-27.7, tex.mulch, 1.6, (s, z) => { for (const q of world.beds) s.ribbon(q, 4.2, z); }, '#ffffff', BARK);
-    mats.leaves = lay(-27.6, tex.leaves, 1, (s) => { for (const t of lawn) { const c = SC.leaf(t); if (!c.turned || t.t > 0.3) continue; const r = Math.min(8, t.r * 1.4), a = t.t * 6.28, q = [0, 1.571, 3.142, 4.712].map((k) => [t.x + Math.cos(a + k) * r, 0, t.y + Math.sin(a + k) * r]); s.quad(...q, [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], [c.col.r, c.col.g, c.col.b]); } }, '#ffffff', { alphaTest: 0.45, kind: 'decal', transparent: false });
-    lay(-27, tar, 9, (s, z) => { for (const a of by('parking')) s.flat([a.p], 0, z, [1.05, 1.05, 1.05]); }, '#ffffff', { kind: 'lot' });
-    mats.path = lay(-25, slab, 3, (s, z) => { for (const w of lines('path')) s.ribbon(w.p, w.w, z, undefined, true); for (const p of SC.passRings(map)) s.flat([p], 0, z); }, '#ffffff', SLAB);
-    mats.plaza = lay(-24, squares, 4.8, (s, z) => { for (const a of by('plaza')) s.flat([a.p], 0, z); }, '#ffffff', SLAB); mats.court = lay(-24.7, tex.court, 5.5, (s, z) => { for (const a of by('court')) s.flat([a.p], 0, z); }); mats.brick = SC.paintFurniture(world, (o, t, z, f) => lay(o, t, z, f, '#ffffff', o === -24.5 ? BRICK : PAINT), plain, paver);
-    lay(-23, plain, 1, (s) => { for (const w of lines('road', 'service')) s.ribbon(w.p, w.w + 0.7, 1); }, '#a39c8f', { kind: 'base' });
+    mats.mulch = lay(-27.8, tex.mulch, 1, (s) => { for (const t of lawn) { const r = SC.ringOf(t) * 1.25, q = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; s.quad(...q.map(([x, y]) => [t.x + x * r, 0, t.y + y * r]), [0, 1, 0], q.map(([x, y]) => [x * 1.25, y * 1.25])); } }, '#ffffff', { kind: 'ring' }); await turn();
+    mats.rows = lay(-27.7, tex.mulch, 1.6, (s, z) => { for (const q of world.beds) s.ribbon(q, 4.2, z); }, '#ffffff', BARK); await turn();
+    mats.leaves = lay(-27.6, tex.leaves, 1, (s) => { for (const t of lawn) { const c = SC.leaf(t); if (!c.turned || t.t > 0.3) continue; const r = Math.min(8, t.r * 1.4), a = t.t * 6.28, q = [0, 1.571, 3.142, 4.712].map((k) => [t.x + Math.cos(a + k) * r, 0, t.y + Math.sin(a + k) * r]); s.quad(...q, [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], [c.col.r, c.col.g, c.col.b]); } }, '#ffffff', { alphaTest: 0.45, kind: 'decal', transparent: false }); await turn();
+    lay(-27, tar, 9, (s, z) => { for (const a of by('parking')) s.flat([a.p], 0, z, [1.05, 1.05, 1.05]); }, '#ffffff', { kind: 'lot' }); await turn();
+    mats.path = lay(-25, slab, 3, (s, z) => { for (const w of lines('path')) s.ribbon(w.p, w.w, z, undefined, true); for (const p of SC.passRings(map)) s.flat([p], 0, z); }, '#ffffff', SLAB); await turn();
+    mats.plaza = lay(-24, squares, 4.8, (s, z) => { for (const a of by('plaza')) s.flat([a.p], 0, z); }, '#ffffff', SLAB); mats.court = lay(-24.7, tex.court, 5.5, (s, z) => { for (const a of by('court')) s.flat([a.p], 0, z); }); mats.brick = SC.paintFurniture(world, (o, t, z, f) => lay(o, t, z, f, '#ffffff', o === -24.5 ? BRICK : PAINT), plain, paver); await turn();
+    lay(-23, plain, 1, (s) => { for (const w of lines('road', 'service')) s.ribbon(w.p, w.w + 0.7, 1); }, '#a39c8f', { kind: 'base' }); await turn();
     const street = (s, w) => s.ribbon(w.p, w.w, 1, [w.w / 40, 1, 1], 'road');
-    mats.road = lay(-22, road, 1, (s) => { for (const w of lines('service', 'road')) street(s, w); }, '#ffffff', ROAD); lay(-21.9, tar, 1, (s) => { for (const w of lines('road')) if (w.tar) street(s, w); }, '#ffffff', ROAD);
+    mats.road = lay(-22, road, 1, (s) => { for (const w of lines('service', 'road')) street(s, w); }, '#ffffff', ROAD); lay(-21.9, tar, 1, (s) => { for (const w of lines('road')) if (w.tar) street(s, w); }, '#ffffff', ROAD); await turn();
     lay(-21, plain, 1, (s) => {
       // Crossing stripes are painted on the street only, never on the grass beside it.
       const streets = lines('road', 'service').flatMap((w) => w.p.slice(1).map((b, i) => [...w.p[i], ...b, w.w / 2 + 0.2]));
@@ -173,22 +189,22 @@
       for (const w of lines('road')) if (!w.d && w.w >= 9) { for (const o of [-0.11, 0.11]) solid(w.p, [0.72, 0.42, 0.06], o, 0.05); if (w.bays) for (const o of [2.4, 3.9]) for (const e of [-1, 1]) solid(w.p, [0.8, 0.78, 0.72], e * (w.w / 2 - o), 0.05); } else if (w.d && w.w > 10) dash(w.p, [0.85, 0.85, 0.82], 7, 3, 0.09);
       for (const w of lines('cross')) dash(w.p, [0.8, 0.78, 0.71], 1.25, 0.62, 1.5, onStreet);
       for (const w of lines('steps')) dash(w.p, [0.62, 0.59, 0.52], 0.7, 0.36, w.w / 2);
-    }, '#ffffff', PAINT);
-    lay(-24.8, slab, 6, (s, z) => { for (const a of by('paved')) s.flat([a.p], 0, z); }, '#ffffff', SLAB); lay(-24.6, paver, 2, (s, z) => { for (const a of by('bricks')) s.flat([a.p], 0, z); }, '#ffffff', BRICK); lay(-24.7, tex.blue, 1.6, (s, z) => { for (const a of by('bluestone')) s.flat([a.p], 0, z); }); lay(-24.65, tex.pebble, 3, (s, z) => { for (const a of by('pebble')) s.flat([a.p], 0, z); }); mats.beds = lay(-26, tex.mulch, 1.6, (s, z) => { for (const a of by('mulch')) { s.flat([a.p], 0, z); s.ribbon([...a.p, a.p[0]], 0.7, z); } }, '#ffffff', BARK);
-    zones(map, scene, lay, plain, land, world.surface);
+    }, '#ffffff', PAINT); await turn();
+    lay(-24.8, slab, 6, (s, z) => { for (const a of by('paved')) s.flat([a.p], 0, z); }, '#ffffff', SLAB); lay(-24.6, paver, 2, (s, z) => { for (const a of by('bricks')) s.flat([a.p], 0, z); }, '#ffffff', BRICK); lay(-24.7, tex.blue, 1.6, (s, z) => { for (const a of by('bluestone')) s.flat([a.p], 0, z); }); lay(-24.65, tex.pebble, 3, (s, z) => { for (const a of by('pebble')) s.flat([a.p], 0, z); }); mats.beds = lay(-26, tex.mulch, 1.6, (s, z) => { for (const a of by('mulch')) { s.flat([a.p], 0, z); s.ribbon([...a.p, a.p[0]], 0.7, z); } }, '#ffffff', BARK); await turn();
+    zones(map, scene, lay, plain, land, world.surface); await turn();
     const pools = new Soup(); for (const a of by('water')) pools.flat([a.p], a.p.reduce((h, q) => h + land.height(...q), 0) / a.p.length + 0.3, 1);
     const water = pools.mesh(new G.MeshPhongMaterial({ color: SC.tint('#4f93a8'), shininess: 90, specular: 0x99bbcc })); scene.add(water);
 
-    if (SC.lite) await SC.breath(); SC.areaLooks(); SC.contactShade(map, scene, land); const before = scene.children.length; SC.buildBuildings(map, scene, mats, plain, land);
+    if (SC.lite) await SC.breath(); await turn(0.2); SC.areaLooks(); SC.contactShade(map, scene, land); await turn(); const before = scene.children.length; await SC.buildBuildings(map, scene, mats, plain, land); await turn(0.3);
     // Walls are drawn first, so ground hidden behind them is never worked out. They leave a mark where they show, and lawn in front wipes it.
     const mark = (m, ref) => Object.assign(m, { stencilWrite: true, stencilRef: ref, stencilZPass: G.ReplaceStencilOp }); mark(mats.grass, 0);
     for (const o of scene.children.slice(before)) o.traverse((q) => { if (q.isMesh && !q.renderOrder && !q.material.transparent) { q.renderOrder = -50; mark(q.material, 1); } });
-    if (SC.lite) await SC.breath(); doors(map, scene, land); SC.laid = []; await SC.buildAreas(map, scene, world); const laid = SC.laid; SC.laid = null;
+    if (SC.lite) await SC.breath(); doors(map, scene, land); await turn(); SC.laid = []; await SC.buildAreas(map, scene, world); const laid = SC.laid; SC.laid = null;
     // The hole cut for a sunken pool must not go through a wall that stands before it.
     for (const o of scene.children) if (o.material && o.material.isShaderMaterial && o.material.depthFunc === G.AlwaysDepth) Object.assign(o.material, { stencilWrite: true, stencilRef: 1, stencilFunc: G.NotEqualStencilFunc });
     if (map.id === 'city') SC.buildCapitol(scene, sky, land.height(757.4, 1986.5));
-    if (SC.lite) await SC.breath(); const near = SC.buildGroundDetail(map, scene, world, { plain, lay, laid });
-    const past = SC.buildBeyond(map, scene, land);
+    if (SC.lite) await SC.breath(); await turn(0.6); const near = await SC.buildGroundDetail(map, scene, world, { plain, lay, laid }); await turn(0.68);
+    const past = SC.buildBeyond(map, scene, land); await turn();
 
     // Snow swaps the lawn and dusts the paving.
     return { mats, sky, snow(on) {

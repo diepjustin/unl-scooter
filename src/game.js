@@ -272,16 +272,16 @@
           p.hopX = (dx / d) * 2.5; p.hopY = (dy / d) * 2.5; p.hop = 0.25; if (p.calm <= 0) { p.calm = 4; emit('brush'); }
         } else if (!foot && d < 2.6 && speed > 4.5 && p.calm <= 0 && p.down <= 0 && dx * me.vx + dy * me.vy < 0) {
           // Level with someone: the policy wants three feet of room. A bell and a wide berth earn some charge.
-          if (free) { if (d < roam.CLOSE && g.near(p, p.vx, p.vy)) { p.calm = 6; g.pass('ped', d); } } else if (d < THREE_FEET) { p.calm = 6; g.calls++; g.rules.close++; emit('close'); } else if (p.heard > 0) { p.calm = 6; g.battery = Math.min(100, g.battery + 10); emit('room'); }
+          if (free) { if (d < roam.CLOSE && g.near(p, p.vx, p.vy)) { p.calm = 6; g.pass('ped', d, p); } } else if (d < THREE_FEET) { p.calm = 6; g.calls++; g.rules.close++; emit('close'); } else if (p.heard > 0) { p.calm = 6; g.battery = Math.min(100, g.battery + 10); emit('room'); }
         }
       }
       if (!g.walk) for (const r of traffic.riders) if (!r.walking && !(r.down > 0) && me.safe <= 0 && Math.hypot(r.x - me.x, r.y - me.y) < 0.95) { r.down = 2; if (free) g.bump('rider'); tumble(1.2, 'riders', r.kind); }
-        else if (free && speed > 4.5 && !(r.down > 0) && me.down <= 0) { const dx = r.x - me.x, dy = r.y - me.y, d = Math.hypot(dx, dy); if (d < 1.7 && dx * me.vx + dy * me.vy < 0 && g.near(r, Math.cos(r.dir) * (r.now || 0), Math.sin(r.dir) * (r.now || 0))) g.pass('rider', d - 0.25); }
+        else if (free && speed > 4.5 && !(r.down > 0) && me.down <= 0) { const dx = r.x - me.x, dy = r.y - me.y, d = Math.hypot(dx, dy); if (d < 1.7 && dx * me.vx + dy * me.vy < 0 && g.near(r, Math.cos(r.dir) * (r.now || 0), Math.sin(r.dir) * (r.now || 0))) g.pass('rider', d - 0.25, r); }
       if (!free) policy(dt, surf, foot, speed);
       for (const car of traffic.cars) {
         if (!traffic.touches(car, me.x, me.y, R)) {
           // Close enough to feel it go by.
-          if (free && car.v > 2 && speed > 4.5 && me.down <= 0 && traffic.touches(car, me.x, me.y, R + 0.8) && g.near(car, Math.cos(car.dir) * car.v, Math.sin(car.dir) * car.v)) g.pass('car', 2);
+          if (free && car.v > 2 && speed > 4.5 && me.down <= 0 && traffic.touches(car, me.x, me.y, R + 0.8) && g.near(car, Math.cos(car.dir) * car.v, Math.sin(car.dir) * car.v)) g.pass('car', 2, car);
           continue;
         }
         const a = Math.atan2(me.y - car.y, me.x - car.x);

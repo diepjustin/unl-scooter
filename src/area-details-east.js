@@ -78,9 +78,9 @@
       const walls = map.buildings.map((b) => ({ o: b.o, q: [Math.min(...b.o.map((p) => p[0])), Math.min(...b.o.map((p) => p[1])), Math.max(...b.o.map((p) => p[0])), Math.max(...b.o.map((p) => p[1]))] })), doors = [...map.dests, ...map.homes], was = map.solids.slice(), marks = map.marks.flatMap((m) => (m.posts || [[0, 0, 0.6]]).map(([a, b, r]) => [m.x + a, m.y + b, r]));
       const seg = (a, b, x, y) => { const dx = b[0] - a[0], dy = b[1] - a[1], q = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(a[0] + dx * q - x, a[1] + dy * q - y); };
       const inside = (o, x, y) => { let q = false; for (let i = 0, j = o.length - 1; i < o.length; j = i++) if (o[i][1] > y !== o[j][1] > y && x < ((o[j][0] - o[i][0]) * (y - o[i][1])) / (o[j][1] - o[i][1]) + o[i][0]) q = !q; return q; };
-      const why = (x, y, r) => {
-        if (doors.some((d) => Math.hypot(d.x - x, d.y - y) < 3.2 + r)) return 'door'; if (was.some((s) => Math.hypot(s[0] - x, s[1] - y) < s[2] + r - 0.05) || marks.some((s) => Math.hypot(s[0] - x, s[1] - y) < s[2] + r + 0.3)) return 'taken';
-        for (const w of map.ways) { const m = w.w / 2 + r + 0.1; for (let i = 1; i < w.p.length; i++) { const [a, b] = [w.p[i - 1], w.p[i]]; if (Math.min(a[0], b[0]) - m < x && Math.max(a[0], b[0]) + m > x && Math.min(a[1], b[1]) - m < y && Math.max(a[1], b[1]) + m > y && seg(a, b, x, y) < m) return 'way'; } }
+      const boxes = new Map(), why = (x, y, r) => {
+        if (doors.some((d) => Math.hypot(d.x - x, d.y - y) < 3.2 + r)) return 'door'; if (was.some((s) => Math.abs(s[0] - x) < s[2] + r && Math.hypot(s[0] - x, s[1] - y) < s[2] + r - 0.05) || marks.some((s) => Math.hypot(s[0] - x, s[1] - y) < s[2] + r + 0.3)) return 'taken';
+        for (const w of map.ways) { const m = w.w / 2 + r + 0.1; let k = boxes.get(w); if (!k) boxes.set(w, k = SC.bounds(w.p)); if (x < k[0] - m || x > k[2] + m || y < k[1] - m || y > k[3] + m) continue; for (let i = 1; i < w.p.length; i++) { const [a, b] = [w.p[i - 1], w.p[i]]; if (Math.min(a[0], b[0]) - m < x && Math.max(a[0], b[0]) + m > x && Math.min(a[1], b[1]) - m < y && Math.max(a[1], b[1]) + m > y && seg(a, b, x, y) < m) return 'way'; } }
         for (const { o, q } of walls) if (x > q[0] - r && y > q[1] - r && x < q[2] + r && y < q[3] + r && (inside(o, x, y) || o.some((a, i) => seg(a, o[(i + 1) % o.length], x, y) < Math.min(r, 0.3)))) return 'wall';
         for (const a of map.areas) if (a.k === 'parking' && inside(a.p, x, y)) return 'lot'; return '';
       };

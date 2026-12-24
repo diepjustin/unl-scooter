@@ -34,7 +34,7 @@
 
   // Cars at the kerbs, worked out from the map so that none stands on a walk or a crossing.
   const cars = [];
-  const near = (x, y, w) => { let d = 1e9; for (let i = 1; i < w.p.length; i++) { const [ax, ay] = w.p[i - 1], [bx, by] = w.p[i], q = (bx - ax) ** 2 + (by - ay) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / q)); d = Math.min(d, Math.hypot(ax + (bx - ax) * t - x, ay + (by - ay) * t - y)); } return d - w.w / 2; };
+  const near = (x, y, w) => { let d = 1e9; for (let i = 1; i < w.p.length; i++) { const [ax, ay] = w.p[i - 1], [bx, by] = w.p[i], q = (bx - ax) ** 2 + (by - ay) ** 2 || 1, t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / q)); const ex = ax + (bx - ax) * t - x, ey = ay + (by - ay) * t - y; if (ex * ex + ey * ey <= d * d * 1.001) d = Math.min(d, Math.hypot(ex, ey)); } return d - w.w / 2; };
   const beside = (p, off) => p.map(([x, y], i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]); return [x - ((b[1] - a[1]) / L) * off, y + ((b[0] - a[0]) / L) * off]; });
   const along = (p, step, fn) => { let left = step / 2; for (let i = 1; i < p.length; i++) { const [a, b] = [p[i - 1], p[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; for (; left <= L; left += step) fn(a[0] + u[0] * left, a[1] + u[1] * left, Math.atan2(u[1], u[0])); left -= L; } };
 
@@ -65,7 +65,7 @@
       // Pines and low juniper against the Union's blank south side.
       for (const [x, y, r, h] of [[572, 536, 2.6, 11], [580.5, 533, 2.3, 9.5], [588.5, 526, 2.5, 10.5], [563, 541, 2, 7.5]]) t.tree(x, y, 'pine', r, h); t.row([[559, 539.5], [568, 532.5], [577, 531]], 'juniper', 0.9, 0.6, 1.5); t.row([[586, 521.6], [592, 521.6]], 'shrub', 0.7, 0.9, 1.2);
       let seed = 35; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-      const walks = map.ways.filter((w) => /path|cross|steps/.test(w.k)), dry = (x, y, r) => map.ways.every((w) => near(x, y, w) > r);
+      const boxes = new Map(), walks = map.ways.filter((w) => /path|cross|steps/.test(w.k)), dry = (x, y, r) => map.ways.every((w) => { let b = boxes.get(w); if (!b) boxes.set(w, b = SC.bounds(w.p)); const m = r + w.w / 2 + 0.01; return x < b[0] - m || x > b[2] + m || y < b[1] - m || y > b[3] + m || near(x, y, w) > r; });
       const lone = (x, y) => t.noTrees(x - 1.2, y - 1.2, x + 1.2, y + 1.2);
 
       // Gate.

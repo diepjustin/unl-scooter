@@ -5,7 +5,7 @@
   // What you carry. It finishes the line "<load> to Love Library".
   const LOADS = ['Two coffees', 'A forgotten laptop', 'Overdue library books', 'A lab coat', 'A phone charger', 'A box of flyers', 'A signed add-drop form', 'A dry umbrella', 'A trombone', 'A tray of seedlings', 'A poster tube', 'Three sandwiches'];
 
-  SC.makeErrands = function (g, { map, world, me, rand, emit }) {
+  SC.makeErrands = function (g, { map, world, me, rand, emit, ran, stamped }) {
     const halls = map.dests, far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y); let last = '', lately = [], wait = 0, rode = 0, was = null, began = [];
     // Three halls within a short ride that have something to carry.
     function offer() {
@@ -25,9 +25,9 @@
     function end(e, how) { last = e.to.n; g.errand = null; g.field = null; g.path = []; wait = 2.5; if (how) emit(how, { name: e.to.label }); }
     function done(e) {
       const part = e.left / e.limit, stars = part > 0.36 ? 3 : part > 0.16 ? 2 : 1, careful = g.roam.hits === e.hits, points = stars * e.pays + (careful ? CAREFUL : 0), R = g.roam;
-      R.score += points; R.errands++; R.stars += stars; end(e); emit('delivered', { name: e.to.label, stars, careful, points });
+      R.score += points; R.errands++; R.stars += stars; end(e); emit('delivered', { name: e.to.label, stars, careful, points }); ran(stars, careful);
     }
-    function stamp(h) { g.stamps.add(h.n); g.roam.stamps++; g.roam.score += STAMP_PAYS; emit('stamp', { name: h.label, have: g.stamps.size, of: halls.length, points: STAMP_PAYS }); }
+    function stamp(h) { g.stamps.add(h.n); g.roam.stamps++; g.roam.score += STAMP_PAYS; emit('stamp', { name: h.label, have: g.stamps.size, of: halls.length, points: STAMP_PAYS }); stamped(); }
 
     return {
       // stamps: the halls visited before, by name.

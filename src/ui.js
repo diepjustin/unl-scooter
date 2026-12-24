@@ -1,24 +1,31 @@
 // Screens, settings, controls, map, sound, and the main loop.
 (function (SC) {
   'use strict';
-  const $ = (id) => document.getElementById(id), SAVE = 'right-of-way.week', BEST = 'right-of-way.roam', STAMPS = 'right-of-way.stamps', SETTINGS = 'right-of-way.settings', clamp = SC.clamp;
+  const $ = (id) => document.getElementById(id), SAVE = 'right-of-way.week', BEST = 'right-of-way.roam', STAMPS = 'right-of-way.stamps', TODAY = 'right-of-way.today', SETTINGS = 'right-of-way.settings', clamp = SC.clamp;
   // For now Free Roam is the only mode you can pick. To bring back On Wheels and On Foot, make this '' and put their lines back on the title screen in index.html.
   const ONLY = 'roam';
-  let map, g, view, busy = true;
-  // Building a campus holds the page up for some seconds, so the loading sign is painted between the steps. The bar slides for about as long as each step took when measured.
+  // The title and the setup screen need no 3D, so they are up at once over a still picture of campus, and the campus itself is built behind them.
+  // map: the campus picked, up: the one that stands. busy: it can't be drawn yet. waiting: the ride has been asked for before it was ready. broke: it could not be built.
+  let map = globalThis.CAMPUSES.city, g = { mode: 'title', walk: false, me: {} }, view, up = '', made = Promise.resolve(), busy = true, waiting = false, broke = false;
   const beat = () => new Promise((r) => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r))); setTimeout(r, 150); }); // the timer is for a tab out of sight
-  const step = (say, from, to, secs) => { const i = $('lBar').style; $('lSay').textContent = say; i.transition = 'none'; i.transform = `scaleX(${from})`; void $('lBar').offsetWidth; i.transition = `transform ${secs}s cubic-bezier(.2,.6,.4,1)`; i.transform = `scaleX(${to})`; return beat(); };
-  // Builds a campus. Switching needs a new canvas, because the old one's graphics memory is freed.
-  async function open(id) {
-    const next = globalThis.CAMPUSES[id] || globalThis.CAMPUSES.city; busy = true; show('load');
+  const STAGES = [[0.12, 'Laying out the paths'], [0.3, 'Raising the buildings'], [0.7, 'Adding the finishing touches'], [0.82, 'Planting the trees'], [2, 'Opening the paths']];
+  SC.onFar = (v) => { $('lBar').style.transform = `scaleX(${v})`; $('lSay').textContent = STAGES.find(([to]) => v <= to)[1]; };
+  function still(id) { const p = $('still'), [a, b] = p.children; if (p.dataset.of !== id) { p.dataset.of = id; a.srcset = `pictures/${id}-tall.webp`; b.src = `pictures/${id}-wide.webp`; } p.classList.remove('gone'); }
+  // Asks for a campus. One that is already going up is finished first, unless it has barely begun.
+  // The small map of the setup screen needs the looks of the buildings, and the corners of the walks, before anything is built.
+  function open(id) { map = globalThis.CAMPUSES[id] || globalThis.CAMPUSES.city; SC.easeCorners(map); SC.areaLooks(); if (up !== map.id) { busy = true; still(map.id); } return (made = made.then(build)); }
+  // Switching needs a new canvas, because the old one's graphics memory is freed.
+  async function build() {
+    const next = map; if (broke || up === next.id) { if (up) { busy = false; $('still').classList.add('gone'); } return !broke; }
     try {
-      await step(`Laying out ${next.name}`, 0.12, 0.3, 1.2);
-      if (view) { view.dispose(); view = SC.view = null; const old = $('view'); old.replaceWith(old.cloneNode()); }
-      map = next; g = SC.makeGame(map); await step('Raising the buildings and planting the trees', 0.3, 0.86, 5);
-      view = await SC.makeView($('view'), map, g.world); SC.game = g; SC.view = view; // for tests and tinkering from the console
-      idle(); await step('Opening the paths', 0.86, 1, 1.2); draw(1 / 60); await beat(); busy = false; return true;
-    } catch (err) { console.error(err); show('broken'); return false; }
+      SC.onFar(0.04); await beat(); if (view) { view.dispose(); view = SC.view = null; up = ''; const old = $('view'); old.replaceWith(old.cloneNode()); }
+      SC.painter.start(next.id); const game = SC.makeGame(next); g = game; await beat(); await lettering; if (map !== next) { SC.painter.rest(); return false; }
+      view = await SC.makeView($('view'), next, g.world); up = next.id; SC.game = g; SC.view = view; if (map !== next) return false; // the two are for tests and tinkering from the console
+      SC.onFar(1); idle(); for (let i = 0; i < 3; i++) { draw(1 / 60); await beat(); } busy = false; $('still').classList.add('gone'); return true;
+    } catch (err) { console.error(err); broke = true; refresh(); return false; }
   }
+  // Does what was asked once the campus stands, with the loading sign up until then.
+  function whenUp(then) { if (!busy) { then(); return; } waiting = true; made.then((ok) => { waiting = false; if (ok) then(); refresh(); }); }
 
   const store = { get() { try { return JSON.parse(localStorage.getItem(SAVE)); } catch { return null; } }, set(v) { try { v ? localStorage.setItem(SAVE, JSON.stringify(v)) : localStorage.removeItem(SAVE); } catch { /* private window: play on without saving */ } } };
   // The best Free Roam score on each campus.
@@ -26,6 +33,13 @@
   // The halls visited in Free Roam on each campus, by name.
   const stamped = () => { try { const v = JSON.parse(localStorage.getItem(STAMPS)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
   const keepStamps = () => { try { localStorage.setItem(STAMPS, JSON.stringify({ ...stamped(), [map.id]: [...g.stamps] })); } catch { /* private window: stamps last until you leave */ } };
+  // What is done of today's list on each campus, and how many days in a row one was finished.
+  const daily = () => { try { const v = JSON.parse(localStorage.getItem(TODAY)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
+  const keepToday = () => { const t = g.today, was = daily(), done = t.list.map((q) => q.done); try { localStorage.setItem(TODAY, JSON.stringify({ ...was, [map.id]: { day: t.day, done }, ...(done.every(Boolean) ? SC.dayRun(was, t.day) : {}) })); } catch { /* private window: the list starts again next time */ } };
+  function todays(el) {
+    el.hidden = g.style !== 'roam'; if (el.hidden) return; const { list, day } = g.today, d = daily(), left = list.filter((t) => !t.done).length, run = d.last === day || d.last === SC.dayOf(new Date(), 1) ? d.run : 0;
+    fill(el, [make('h3', '', left ? 'Today' : 'Today, all done', run > 1 ? make('small', '', `${run} days in a row`) : ''), make('ul', '', ...list.map((t) => { const at = SC.wayAlong(t); return make('li', t.done ? 'done' : '', make('span', '', t.text), t.done ? make('b', '', 'Done') : at ? make('b', '', at) : ''); }))]);
+  }
   const fill = (el, kids) => el.replaceChildren(...kids);
   const make = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
 
@@ -38,10 +52,11 @@
     look: ['Graphics', [['auto', 'Automatic'], ['sharp', 'Sharpest'], ['light', 'Fastest']], 'auto'],
     hints: ['Control hints', [[true, 'On'], [false, 'Off']], true],
   };
-  const set = { sound: 100, known: {} }; for (const k in OPTIONS) set[k] = OPTIONS[k][2]; if (matchMedia('(prefers-reduced-motion:reduce)').matches) set.shake = 0;
+  // last: what you rode, where from and in what weather
+  const set = { sound: 100, known: {}, last: { campus: 'city', hall: '', kind: 'scooter', sky: 'clear' } }; for (const k in OPTIONS) set[k] = OPTIONS[k][2]; if (matchMedia('(prefers-reduced-motion:reduce)').matches) set.shake = 0;
   try {
     const was = JSON.parse(localStorage.getItem(SETTINGS)) || {}; for (const k in OPTIONS) if (OPTIONS[k][1].some(([v]) => v === was[k])) set[k] = was[k];
-    if (was.sound >= 0 && was.sound <= 100) set.sound = +was.sound; if (was.known && typeof was.known === 'object') set.known = was.known;
+    if (was.sound >= 0 && was.sound <= 100) set.sound = +was.sound; for (const k in set.last) if (typeof was.last?.[k] === 'string') set.last[k] = was.last[k]; if (was.known && typeof was.known === 'object') set.known = was.known;
   } catch { /* storage is blocked: use the usual ones */ }
   const keep = () => { try { localStorage.setItem(SETTINGS, JSON.stringify(set)); } catch { /* the settings last until you leave */ } };
   // How fast and how far the front wheel follows your hands.
@@ -93,7 +108,7 @@
   const act = () => { if (g.mode === 'ride' && !paused) used('bell'); return g.walk ? g.dodge(steer || (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0)) : g.bell(); };
   function forward() { const b = [...document.querySelectorAll('.screen:not([hidden]) .main')][0]; if (b) b.click(); }
   addEventListener('keydown', (e) => {
-    if (busy || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (waiting || e.metaKey || e.ctrlKey || e.altKey) return;
     const riding = g.mode === 'ride' && !paused;
     if (e.target === $('mGo') && e.code !== 'Escape') return; // letters pick a building from the list
     if (riding && /^(Arrow|Space|Shift|Key[WASDEM]$)/.test(e.code)) e.preventDefault();
@@ -129,10 +144,10 @@
     if (near) { const [x, y] = fromMap(0, 0), [u, v] = fromMap(c.clientWidth, c.clientHeight); if (m.x > x + 12 && m.y > y + 12 && m.x < u - 12 && m.y < v - 12) return near; }
     return (near = [...g.path, [g.dest().x, g.dest().y], [m.x, m.y]]);
   }
-  const paint = () => { fromMap = SC.drawMap($('map'), map, { to: g.dest(), fit: close(), me: g.me, names: true, aim, route: g.dest() ? g.path : null, ...(g.style === 'roam' ? { stamps: g.stamps, offers: g.errand ? [] : g.offers } : {}) }); };
+  const paint = () => { fromMap = SC.drawMap($('map'), map, { to: g.dest(), fit: close(), me: g.me, names: true, aim, route: g.dest() ? g.path : null, ...(g.style === 'roam' ? { stamps: g.stamps, offers: g.errand ? [] : g.offers, goals: g.errand ? [] : SC.goals(g) } : {}) }); };
   function toggleMap(v = !mapOpen) {
     const had = $('mapWrap').contains(document.activeElement); mapOpen = v && g.mode === 'ride' && !g.scene; $('mapWrap').hidden = !mapOpen; $('mini').hidden = mapOpen; $('hud').classList.toggle('mapping', mapOpen); aim = near = null; if (!mapOpen) { if (had) document.activeElement.blur(); return; } used('map');
-    const free = choosing(); $('mapWrap').classList.toggle('beside', !free); $('map').classList.toggle('pick', free); $('mGo').parentElement.hidden = !free; $('mHelp').textContent = free ? `${touchy ? 'Tap' : 'Click'} anywhere to go there. ${g.stamps.size} of ${map.dests.length} halls stamped. Yellow: errands.` : 'You are still moving.';
+    const free = choosing(); $('mapWrap').classList.toggle('beside', !free); $('map').classList.toggle('pick', free); $('mGo').parentElement.hidden = !free; $('mHelp').textContent = free ? `${touchy ? 'Tap' : 'Click'} anywhere to go there. ${g.stamps.size} of ${map.dests.length} halls stamped. Yellow: errands.${SC.goals(g).length ? ' Green: today’s halls.' : ''}` : 'You are still moving.';
     if (free) { drop(); if ($('mGo').map !== map) { $('mGo').map = map; const all = [...new Map([...map.dests, ...map.homes].map((d) => [d.label, d])).values()].sort((a, b) => a.label.localeCompare(b.label)); fill($('mGo'), [new Option('Pick a building', ''), ...all.map((d) => new Option(d.label, d.n))]); } $('mGo').value = ''; $('mShut').focus({ preventScroll: true }); }
     paint();
   }
@@ -174,7 +189,7 @@
   }
   let zones = null; // zones ridden through before this class
   function refresh() {
-    if (busy) return; $('hud').inert = paused; if (tuning) { $('touch').hidden = true; show('settings'); return; }
+    if (broke || waiting) { show(broke ? 'broken' : 'load'); return; } $('hud').inert = paused; if (tuning) { $('touch').hidden = true; show('settings'); return; }
     const roam = g.style === 'roam' && g.mode !== 'title'; document.body.classList.toggle('roam', roam); $('quit').textContent = roam ? 'Finish and see your score' : 'Back to title'; $('again').textContent = roam ? 'Ride again' : 'Play another week'; $('eRules').parentElement.hidden = roam;
     document.body.classList.toggle('foot', g.walk && g.mode !== 'title'); document.body.classList.toggle('wheels', !(g.walk && g.mode !== 'title')); $('tBell').textContent = g.walk ? 'Dodge' : roam && !BELLS.has(g.kind) ? 'Shout' : 'Bell'; $('tBoost').textContent = $('hBoostName').textContent = g.walk ? 'Sprint' : 'Boost';
     $('hud').hidden = g.mode !== 'ride'; $('hud').classList.toggle('talking', !!g.scene); $('touch').hidden = !touchy || g.mode !== 'ride' || !!g.scene || paused;
@@ -230,16 +245,16 @@
   const num = (n) => `${n < 0 ? '−' : ''}${Math.abs(n).toLocaleString()}`; // with a real minus sign
   const BELLS = new Set(['scooter', 'bike']);
   function roamScreen() {
-    if (g.mode === 'ride') { if (paused) show('paused'); else if (g.scene) sceneCard(); else show(''); return; }
+    if (g.mode === 'ride') { if (paused) { todays($('zToday')); show('paused'); } else if (g.scene) sceneCard(); else show(''); return; }
     const R = g.roam, all = bests(), was = all[map.id] ?? 0, record = R.score > was, min = Math.max(1, Math.round(R.secs / 60)); toggleMap(false);
     if (record) { all[map.id] = R.score; try { localStorage.setItem(BEST, JSON.stringify(all)); } catch { /* private window: the score is not kept */ } }
     $('eTitle').textContent = `${num(R.score)} points`;
     $('eText').textContent = record ? `Your best yet on ${map.name}.` : R.score < 0 ? 'Campus would like you to walk for a while.' : !was ? 'Close calls and errands pay. Sightseeing is free.' : `Your best on ${map.name} is ${was.toLocaleString()}.`;
     fill($('ePeople'), [['Errands run', `${R.errands}${R.errands ? `, ${R.stars} of ${R.errands * 3} stars` : ''}`], ['Halls stamped', `${g.stamps.size} of ${map.dests.length}`], ['Close calls', R.close], ['Longest streak', R.best], ['People and cars hit', R.hits], ['Distance', `${(R.far / 1609).toFixed(1)} miles in ${some(min, 'minute')}`]].map(([k, v]) => make('li', '', make('span', '', k), make('b', '', String(v)))));
-    $('eStats').textContent = ''; endCard();
+    $('eStats').textContent = ''; todays($('eToday')); endCard();
   }
   // ---------- picking a campus and a hall ----------
-  let picking = false, style = ONLY || 'wheels', kind = 'scooter', sky = 'clear', hall = '', toMap = null;
+  let picking = false, style = ONLY || 'wheels', kind = SC.RIDES[set.last.kind] ? set.last.kind : 'scooter', sky = SC.OPEN[set.last.sky] ? set.last.sky : 'clear', hall = set.last.hall, toMap = null;
   const ABOUT = { city: 'Red brick, crowds, and the union in the middle of everything.', east: 'Buff brick, farm labs and an arboretum, two miles from City Campus.' };
   // Seconds of riding to a middling class, so you know what you are signing up for.
   const ride = (h) => { if (!h.ride) { const f = g.world.field(h.x, h.y), s = map.dests.map((d) => g.world.seconds(f, d.x, d.y)).sort((a, b) => a - b); h.ride = Math.round(s[s.length >> 1] / 5) * 5; } return h.ride; };
@@ -263,13 +278,13 @@
   fill($('pRide'), Object.entries(SC.RIDES).map(([k, r]) => { const b = make('button', '', make('b', '', r.name), make('span', '', r.about)); b.value = k; b.addEventListener('click', () => { kind = k; pickScreen(); }); return b; }));
   fill($('pSky'), Object.entries(SC.OPEN).map(([k, o]) => { const b = make('button', '', o.name); b.value = k; b.addEventListener('click', () => { sky = k; pickScreen(); }); return b; }));
   for (const b of $('pCampus').children) b.addEventListener('click', () => {
-    if (!busy && b.value !== map.id) open(b.value).then((ok) => { if (ok) { refresh(); b.focus(); } });
+    if (b.value !== map.id) { open(b.value); pickScreen(); }
   });
   $('pMap').addEventListener('click', (e) => {
     if (!toMap) return; const r = $('pMap').getBoundingClientRect(), [x, y] = toMap(e.clientX - r.left, e.clientY - r.top), far = (h) => Math.hypot(h.x - x, h.y - y);
     hall = map.homes.reduce((a, b) => (far(b) < far(a) ? b : a)).n; pickScreen();
   });
-  addEventListener('resize', () => { if (!busy && picking && g.mode === 'title' && !tuning) pickScreen(); });
+  addEventListener('resize', () => { if (picking && !waiting && !broke && g.mode === 'title' && !tuning) pickScreen(); });
 
   function sceneCard() {
     const s = g.scene; toggleMap(false); drop();
@@ -283,7 +298,7 @@
 
   const on = (id, fn) => $(id).addEventListener('click', () => { wake(); snd.play('tap'); fn(); refresh(); });
   on('start', () => { picking = true; setTimeout(() => $(ONLY ? 'pRide' : 'pStyle').querySelector('[aria-pressed=true]').focus()); }); on('again', () => { g.mode = 'title'; picking = true; hall = g.home || hall; style = g.style; kind = g.kind; idle(); }); on('back', () => { picking = false; setTimeout(() => $('start').focus()); });
-  on('ride', () => { picking = false; if (style === 'roam') { g.freeRoam(hall, kind, sky, stamped()[map.id]); view.cut(); } else g.newWeek(hall, style); }); on('go', () => g.go()); on('next', () => g.next());
+  on('ride', () => { set.last = { campus: map.id, hall, kind, sky }; keep(); whenUp(() => { picking = false; if (style === 'roam') { const day = SC.dayOf(); best = bests()[map.id] || 0; g.freeRoam(hall, kind, sky, stamped()[map.id], day, daily()[map.id]); view.cut(); } else g.newWeek(hall, style); }); }); on('go', () => g.go()); on('next', () => g.next());
   on('resume', () => { resume(store.get()).catch(() => { picking = true; }).then(refresh); });
   on('unpause', () => pause(false)); on('pause', () => pause(true)); on('quit', () => { paused = false; if (g.style === 'roam') { g.finish(); return; } g.mode = 'title'; g.scene = null; idle(); });
   // The result as plain text, to paste to a friend.
@@ -311,20 +326,28 @@
   on('mute', () => { snd.setOn(!snd.on); $('mute').textContent = `Sound: ${snd.on ? 'on' : 'off'}`; });
 
   const points = (n) => `${n < 0 ? '' : '+'}${num(n)}`;
-  const SAYS = { pass: (e) => `${points(e.points)} ${e.who === 'car' ? 'Past a moving car' : e.razor ? 'Razor thin' : 'Close call'}${e.times > 1 ? `, ×${e.times}` : ''}`, bump: (e) => `${points(e.points)} ${{ ped: 'You hit someone', rider: 'You hit another rider', car: 'Hit by a car' }[e.who]}`, amends: (e) => `${points(e.points)} ${e.how === 'help' ? 'You stayed and helped' : 'You said sorry'}`, swap: (e) => SC.RIDES[e.kind].name, errand: (e) => `${e.load} to ${e.name}. You have ${e.secs} seconds.`, delivered: (e) => `${'★'.repeat(e.stars)}${'☆'.repeat(3 - e.stars)} Delivered, ${points(e.points)}${e.careful ? '. Nobody hurt.' : ''}`, expired: () => 'Too late. They found someone else.', dropped: () => 'You left your errand behind.', stamp: (e) => (e.have === e.of ? `Every hall on ${map.name} stamped!` : `${e.name} stamped, ${e.have} of ${e.of}`), warp: (e) => e.name[0].toUpperCase() + e.name.slice(1), dodged: () => (g.battery < 100 ? 'Dodged. Sprint +18' : 'Dodged'), whoosh: (e) => `Too close! That ${SC.WHEELS[e.kind].name} owed you three feet.`, theirs: (e) => (e.kind === 'skates' ? '“On your left!”' : ''), close: () => SC.bark(g, 'close'), room: () => { const t = SC.bark(g, 'room'); return g.battery < 100 ? `${t}${/[”.]$/.test(t) ? '' : '.'} Boost +10` : t; }, bell: () => { const n = g.traffic.peds.filter((p) => p.heard > 2.3).length; return n ? `${some(n, 'person', 'people')} heard you` : ''; }, hurry: () => 'Ten seconds left', zone: () => 'Riding here goes in your week report', stopped: () => 'Campus staff: “Off the scooter, please. Walk it from here.”', late: () => 'You are late. You can still get in for 25 seconds.', brush: () => SC.bark(g, 'brush'), crash: (e) => ({ car: 'Hit by a car', wall: 'Wipeout', rider: `A ${(SC.WHEELS[e.kind] || SC.WHEELS.scooter).name} hit you. You both went down.`, riders: `You ran into a ${(SC.WHEELS[e.kind] || SC.WHEELS.scooter).name}` })[e.why] };
+  // Points for a near miss pop up beside you, on the side they went by.
+  function pop(e) {
+    const P = $('pops'), b = make('div', e.side < 0 ? 'left' : 'right', make('b', '', points(e.points)), make('span', '', `${e.who === 'car' ? 'Past a car' : e.razor ? 'Razor thin' : 'Close call'}${e.times > 1 ? ` ×${e.times}` : ''}`));
+    if (e.razor) b.classList.add('razor'); while (P.children.length > 2) P.firstChild.remove(); P.append(b); setTimeout(() => b.remove(), 1100);
+  }
+  let shownLast = -1; const buzz = (ms) => { if (touchy && set.shake) try { navigator.vibrate?.(ms); } catch { /* not on this phone */ } };
+  let best = 0; // what this ride has to beat
+  const SAYS = { today: (e) => (e.left ? `${points(e.points)} Done: ${e.text}. ${e.left} left today.` : `${points(e.points)} That is all of today’s list!`), halfway: (e) => `${e.name} reached. Now ${e.next}.`, bump: (e) => `${points(e.points)} ${{ ped: 'You hit someone', rider: 'You hit another rider', car: 'Hit by a car' }[e.who]}`, amends: (e) => `${points(e.points)} ${e.how === 'help' ? 'You stayed and helped' : 'You said sorry'}`, swap: (e) => SC.RIDES[e.kind].name, errand: (e) => `${e.load} to ${e.name}. You have ${e.secs} seconds.`, delivered: (e) => `${'★'.repeat(e.stars)}${'☆'.repeat(3 - e.stars)} Delivered, ${points(e.points)}${e.careful ? '. Nobody hurt.' : ''}`, expired: () => 'Too late. They found someone else.', dropped: () => 'You left your errand behind.', stamp: (e) => (e.have === e.of ? `Every hall on ${map.name} stamped!` : `${e.name} stamped, ${e.have} of ${e.of}`), warp: (e) => e.name[0].toUpperCase() + e.name.slice(1), dodged: () => (g.battery < 100 ? 'Dodged. Sprint +18' : 'Dodged'), whoosh: (e) => `Too close! That ${SC.WHEELS[e.kind].name} owed you three feet.`, theirs: (e) => (e.kind === 'skates' ? '“On your left!”' : ''), close: () => SC.bark(g, 'close'), room: () => { const t = SC.bark(g, 'room'); return g.battery < 100 ? `${t}${/[”.]$/.test(t) ? '' : '.'} Boost +10` : t; }, bell: () => { const n = g.traffic.peds.filter((p) => p.heard > 2.3).length; return n ? `${some(n, 'person', 'people')} heard you` : ''; }, hurry: () => 'Ten seconds left', zone: () => 'Riding here goes in your week report', stopped: () => 'Campus staff: “Off the scooter, please. Walk it from here.”', late: () => 'You are late. You can still get in for 25 seconds.', brush: () => SC.bark(g, 'brush'), crash: (e) => ({ car: 'Hit by a car', wall: 'Wipeout', rider: `A ${(SC.WHEELS[e.kind] || SC.WHEELS.scooter).name} hit you. You both went down.`, riders: `You ran into a ${(SC.WHEELS[e.kind] || SC.WHEELS.scooter).name}` })[e.why] };
   // Seconds a message stays up, where it is not the usual, and how much it matters.
-  const HOLDS = { stopped: 5, errand: 3.5, delivered: 2.6, stamp: 2.6, late: 3.5, zone: 3, hurry: 2.4, bell: 1.2 }, RANK = { bell: 0, theirs: 0, warp: 0, hurry: 2, zone: 2, crash: 2, delivered: 2, expired: 2, errand: 2, late: 3, stopped: 3 };
+  const HOLDS = { stopped: 5, errand: 3.5, delivered: 2.6, stamp: 2.6, late: 3.5, zone: 3, hurry: 2.4, bell: 1.2, today: 3.6, halfway: 3 }, RANK = { today: 3, halfway: 2, bell: 0, theirs: 0, warp: 0, hurry: 2, zone: 2, crash: 2, delivered: 2, expired: 2, errand: 2, late: 3, stopped: 3 };
   function react() {
     for (const e of g.events.splice(0)) {
       const free = g.style === 'roam'; if (free && (e.type === 'crash' && e.why !== 'wall' || e.type === 'room')) continue;
       snd.play(e.type, e);
       if (e.type === 'go') { zones = g.rules.zone; taught = 0; unhint(0.5); } if (free && (e.type === 'errand' || e.type === 'stamp')) used('errand');
       if (free && e.type === 'go' && !learnt('errand')) toast('Yellow lights are errands. Ride up to a hall to stamp it.', 4);
-      if (e.type === 'swap') refresh(); if (e.type === 'stamp') keepStamps();
+      if (e.type === 'swap') refresh(); if (e.type === 'stamp') keepStamps(); if (e.type === 'today') keepToday(); if (free && e.type === 'pass') { pop(e); buzz(e.razor ? 22 : 12); } if (e.type === 'bump') buzz(80);
       const say = SAYS[e.type]?.(e); if (say) toast(say, HOLDS[e.type] || (e.type === 'crash' && e.why === 'rider' ? 3 : 1.8), RANK[e.type] ?? 1);
       if (e.type === 'go' && g.walk && (g.pal || !learnt('bell'))) toast(g.style === 'foot' ? (g.pal ? 'Eli is with you. Stay together.' : 'Watch both ways. They will not.') : 'Your scooter stays home. Watch for the others.', 3);
       if (['arrive', 'hit', 'choice', 'sceneEnd'].includes(e.type)) refresh();
     }
+    if (best > 0 && g.style === 'roam' && g.mode === 'ride' && g.roam.score > best && toastT <= 0) { best = 0; snd.play('record', {}); toast(`Your best yet on ${map.name}`, 2.6, 1); }
   }
   // Metres left along the way, and whether the way runs behind you.
   let back = false, lastPath = null, left = 0;
@@ -367,13 +390,15 @@
     const [key, does, tap] = all[k], say = k === 'bell' && g.style === 'roam' && !BELLS.has(g.kind) ? does.replace('Ring', 'Shout') : does; hint = k; shown = 0; if (touchy) ring(BUTTON[k] || (k === 'go' || k === 'turn' || k === 'brake' ? 'stick' : ''));
     $('hint').className = BUTTON[k] ? 'by' : ''; $('hint').replaceChildren(make('span', '', ...(touchy ? [k === 'bell' ? tap.replace('Bell', $('tBell').textContent) : tap] : [...key.split(' ').map((q) => make('kbd', '', q)), say])));
   }
+  // Writes on a sign only when the words change: writing the same ones again has the browser lay the page out for nothing.
+  const write = (id, text, as = 'textContent') => { const el = $(id); text = String(text); if (el[as] !== text) el[as] = text; };
   function hud(dt) {
     $('hBoost').value = g.battery; if (touchy) $('tBoost').style.setProperty('--b', `${Math.round(g.battery)}%`); hints(dt);
     if (g.style === 'roam') {
       const R = g.roam, m = Math.min(5, R.chain + 1), e = g.errand; $('hud').classList.toggle('errand', !!e);
-      $('hName').textContent = e ? e.to.label : SC.RIDES[g.kind].name; $('hCourse').textContent = e ? `${Math.ceil(e.left)} s left. ${e.load}` : `${g.stamps.size} of ${map.dests.length} halls stamped`; if (e) { arrow(); if (e.left < 10 && !e.told) { e.told = true; toast('Ten seconds left on this errand', 2.4, 2); } }
-      $('hTime').textContent = num(R.score); $('hWhen').textContent = R.chain ? `next pays ×${m}` : 'points'; $('hClock').className = `clock sign${R.chain ? ' low' : ''}`;
-      $('zone').hidden = $('warn').hidden = true; $('tWalk').textContent = 'Swap'; return;
+      write('hName', e ? e.to.label : SC.RIDES[g.kind].name); write('hCourse', e ? `${Math.ceil(e.left)} s left. ${e.load}` : SC.nextToday(g) || `${g.stamps.size} of ${map.dests.length} halls stamped`); if (e) { arrow(); if (e.left < 10 && !e.told) { e.told = true; toast('Ten seconds left on this errand', 2.4, 2); } }
+      write('hTime', num(R.score)); write('hWhen', R.chain ? `next pays ×${m}` : 'points'); write('hClock', `clock sign${R.chain ? ' low' : ''}`, 'className'); const lasts = g.lasts(); if (lasts !== shownLast) $('hLasts').style.transform = `scaleX(${shownLast = lasts})`;
+      $('zone').hidden = $('warn').hidden = true; write('tWalk', 'Swap'); return;
     }
     const t = g.left, late = t < 0, s = Math.ceil(Math.abs(t)); $('hTime').textContent = `${late ? '+' : ''}${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     $('hClock').className = `clock sign${late ? ' late' : t < 10 ? ' low' : ''}`; const when = late ? 'You are late' : t < 10 ? 'Hurry' : `${g.dest().at} class`; if ($('hWhen').textContent !== when) $('hWhen').textContent = when;
@@ -407,18 +432,20 @@
       for (let i = 0; i < n; i++) g.step(dt / n, inp);
       react();
     }
-    if (g.mode === 'ride') { hud(paused ? 0 : dt); if (mapOpen) paint(); else if (!g.scene) SC.drawMini($('mini').firstElementChild, map, g.me, g.dest(), g.style === 'roam' ? g.offers : [], g.dest() ? g.path : []); }
+    if (g.mode === 'ride') { hud(paused ? 0 : dt); if (mapOpen) paint(); else if (!g.scene) SC.drawMini($('mini').firstElementChild, map, g.me, g.dest(), g.style === 'roam' ? g.offers : [], g.dest() ? g.path : [], g.style === 'roam' ? SC.goals(g) : []); }
     if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
     snd.step(g, dt || STEP, paused);
     draw(dt || STEP, real || STEP); if (snap) photo(); requestAnimationFrame(frame);
   }
 
   // Weeks saved before East Campus existed have no campus, and were all on City.
-  async function resume(s) { const id = s.campus || 'city'; if (id !== map.id && !(await open(id))) return; g.load(s); }
-  const boot = async (data) => { if (ONLY) data = null; if (!(await open(data?.week?.campus || 'city'))) return; if (data?.week) { try { await resume(data.week); } catch { g.mode = 'title'; } } refresh(); requestAnimationFrame(frame); };
-  const hot = window.claude?.hot; hot?.snapshot?.(() => ({ week: g ? g.save() : null }));
+  async function resume(s) { if (await open(s.campus || 'city')) g.load(s); }
+  const boot = async (data) => { if (ONLY) data = null; open(data?.week?.campus || set.last.campus); refresh(); if (data?.week) { try { await resume(data.week); } catch { g.mode = 'title'; } refresh(); } };
+  const hot = window.claude?.hot; hot?.snapshot?.(() => ({ week: g.save ? g.save() : null }));
   // The lettering is worth a short wait, so signs and maps do not change under your eyes.
   const sheet = $('font'), styled = !sheet || sheet.sheet && sheet.media !== 'print' ? Promise.resolve() : new Promise((r) => { sheet.addEventListener('load', r); sheet.addEventListener('error', r); });
-  const ready = Promise.race([styled.then(() => document.fonts?.load?.('900 40px Overpass')), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
-  ready.then(() => (hot?.ready ? hot.ready(boot) : boot(hot?.data)));
+  const lettering = Promise.race([styled.then(() => document.fonts?.load?.('900 40px Overpass')), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
+  requestAnimationFrame(frame); if (hot?.ready) hot.ready(boot); else boot(hot?.data);
+  // A button on the title that was pressed before the game had arrived is answered now (see index.html).
+  $('title').onclick = null; const early = globalThis.EARLY && $(globalThis.EARLY); if (early) { early.removeAttribute('aria-busy'); early.click(); }
 })((globalThis.SC = globalThis.SC || {}));

@@ -23,7 +23,17 @@
       solid: (x, y, r) => map.solids.push([x, y, r]), solidLine: (a, b, r = 0.35) => { const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (r * 1.6))); for (let i = 0; i <= n; i++) map.solids.push([a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n, r]); },
     });
   };
-  SC.inBoxes = (list, x, y) => (list || []).some((b) => x > b[0] && y > b[1] && x < b[2] && y < b[3]);
+  // Does a point stand in any of these boxes? A long list is sorted into squares the first time it is asked about, and again if it has grown since.
+  const sorted = new WeakMap(), SQUARE = 64, square = (v) => Math.floor(v / SQUARE);
+  SC.inBoxes = (list, x, y) => {
+    if (!list) return false; let near = list;
+    if (list.length > 12) {
+      let m = sorted.get(list);
+      if (!m || m.count !== list.length) { sorted.set(list, m = { count: list.length, by: new Map() }); for (const b of list) for (let i = square(b[0]); i <= square(b[2]); i++) for (let j = square(b[1]); j <= square(b[3]); j++) { const k = i * 65536 + j; if (!m.by.has(k)) m.by.set(k, []); m.by.get(k).push(b); } }
+      near = m.by.get(square(x) * 65536 + square(y)); if (!near) return false;
+    }
+    for (const b of near) if (x > b[0] && y > b[1] && x < b[2] && y < b[3]) return true; return false;
+  };
 
   // Campus walks meet in curves, not points: each inside corner of a junction gets a rounded fill of paving.
   SC.easeCorners = function (map) {
@@ -59,7 +69,9 @@
       // A wall along points at one height above the ground, with thickness.
       wall(p, h, thick, col, { cap, y0 = -0.4 } = {}) { for (let i = 1; i < p.length; i++) { const [a, b] = [p[i - 1], p[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, d = Math.atan2(b[1] - a[1], b[0] - a[0]); k.add([[k.box(L + thick * 0.5, h - y0, thick), col, SC.at(0, (h + y0) / 2, 0)], ...(cap ? [[k.box(L + thick * 0.7, 0.12, thick + 0.12), cap, SC.at(0, h + 0.05, 0)]] : [])], x, y, d); } },
     };
-    for (const a of SC.AREAS) if (a.map === map.id && a.build) { a.build(k); if (SC.lite) await SC.breath(); }
+    let done = 0; for (const a of SC.AREAS) if (a.map === map.id && a.build) {
+      const wait = SC.later = []; a.build(k); SC.later = null; if (SC.lite) await SC.breath(); for (const paint of wait) { await SC.turn(); paint(); } await SC.turn(0.3 + 0.3 * ++done / SC.AREAS.length);
+    }
     for (const pile of chunks.values()) { const g = pile.shape(); g.loose = true; g.setAttribute('uv', new G.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); const m = new G.Mesh(g, mat); m.castShadow = m.receiveShadow = true; scene.add(m); }
   };
 

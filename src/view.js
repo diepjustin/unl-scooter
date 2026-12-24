@@ -25,27 +25,28 @@
         for (let t = 0; t + 2 < c; t += 3) { const i = (I ? I[t] : t) * 3, j = (I ? I[t + 1] : t + 1) * 3, l = (I ? I[t + 2] : t + 2) * 3, x = (p[i] + p[j] + p[l]) / 3, y = (p[i + 1] + p[j + 1] + p[l + 1]) / 3, z = (p[i + 2] + p[j + 2] + p[l + 2]) / 3; who[k] = w; tri[k] = t; mx[k] = e[0] * x + e[4] * y + e[8] * z + e[12]; mz[k] = e[2] * x + e[6] * y + e[10] * z + e[14]; order[k] = k++; }
       });
       // Cuts a patch across its longer side until it is small enough.
-      const cut = (from, to) => {
+      const cut = async (from, to) => {
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = from; i < to; i++) { const q = order[i]; x0 = Math.min(x0, mx[q]); x1 = Math.max(x1, mx[q]); z0 = Math.min(z0, mz[q]); z1 = Math.max(z1, mz[q]); }
-        const long = Math.max(x1 - x0, z1 - z0); if (to - from < FULL || long < SMALL) return weld(scene, list, mat, kinds, tint, a, N, who, tri, order, from, to);
-        const by = x1 - x0 > z1 - z0 ? mx : mz, mid = (by === mx ? x0 + x1 : z0 + z1) / 2, left = [], right = []; for (let i = from; i < to; i++) (by[order[i]] < mid ? left : right).push(order[i]); order.set(left, from); order.set(right, from + left.length); cut(from, from + left.length); cut(from + left.length, to);
+        const long = Math.max(x1 - x0, z1 - z0); if (to - from < FULL || long < SMALL) { weld(scene, list, mat, kinds, tint, a, N, who, tri, order, from, to); return SC.turn(); }
+        const by = x1 - x0 > z1 - z0 ? mx : mz, mid = (by === mx ? x0 + x1 : z0 + z1) / 2, left = [], right = []; for (let i = from; i < to; i++) (by[order[i]] < mid ? left : right).push(order[i]); order.set(left, from); order.set(right, from + left.length); await cut(from, from + left.length); await cut(from + left.length, to);
       };
-      if (n) cut(0, n); SC.free(who, tri, mx, mz, order); for (const o of list) { o.parent.remove(o); if (o.geometry.loose) SC.free(...arrays(o).filter((a) => uses.get(a.buffer) === 1)); } list.length = 0; if (n > 60000) await rest();
+      if (n) await cut(0, n); SC.free(who, tri, mx, mz, order); for (const o of list) { o.parent.remove(o); if (o.geometry.loose) SC.free(...arrays(o).filter((a) => uses.get(a.buffer) === 1)); } list.length = 0; if (n > 60000) await rest(); await SC.turn();
     }
     // What is left standing still need not have its place worked out again every frame.
     scene.traverse((o) => { if (o.isMesh && !o.material.transparent && !o.material.isShaderMaterial && !o.name && !Object.keys(o.userData).length) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
   }
   // One patch: its triangles, each corner kept once.
   function weld(scene, list, mat, kinds, tint, a, N, who, tri, order, begin, end) {
-    const T = THREE, wide = kinds.reduce((n, k) => n + k[1], 0), count = (end - begin) * 3, v = new Float32Array(count * wide), white = [1, 1, 1]; let w = 0, last = -1, src, I, e, f, tone;
+    const T = THREE, wide = kinds.reduce((n, k) => n + k[1], 0), count = (end - begin) * 3, v = new Float32Array(count * wide), white = [1, 1, 1], many = kinds.length, sizes = kinds.map((k) => k[1]), src = new Array(many), jobs = kinds.map(([k]) => (k === 'position' ? 1 : k === 'normal' ? 2 : tint && k === 'color' ? 3 : 0)); let w = 0, last = -1, I, e, f, tone;
     for (let q = begin; q < end; q++) {
-      const t = tri[order[q]]; if (who[order[q]] !== last) { last = who[order[q]]; const o = list[last], A = o.geometry.attributes; I = o.geometry.index && o.geometry.index.array; e = o.matrixWorld.elements; f = N.getNormalMatrix(o.matrixWorld).elements; tone = o.material.color; src = kinds.map(([k, s]) => [k, A[k] && A[k].array, s]); if (tint && !(o.material.vertexColors && A.color)) src[src.length - 1][1] = white; }
+      const t = tri[order[q]]; if (who[order[q]] !== last) { last = who[order[q]]; const o = list[last], A = o.geometry.attributes; I = o.geometry.index && o.geometry.index.array; e = o.matrixWorld.elements; f = N.getNormalMatrix(o.matrixWorld).elements; tone = o.material.color; for (let j = 0; j < many; j++) src[j] = A[kinds[j][0]] && A[kinds[j][0]].array; if (tint && !(o.material.vertexColors && A.color)) src[many - 1] = white; }
       for (let c = 0; c < 3; c++) {
         const i = I ? I[t + c] : t + c;
-        for (const [k, arr, s] of src) {
-          if (k === 'position') { const x = arr[i * 3], y = arr[i * 3 + 1], z = arr[i * 3 + 2]; v[w] = e[0] * x + e[4] * y + e[8] * z + e[12]; v[w + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; v[w + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
-          else if (k === 'normal') { const x = arr[i * 3], y = arr[i * 3 + 1], z = arr[i * 3 + 2], X = f[0] * x + f[3] * y + f[6] * z, Y = f[1] * x + f[4] * y + f[7] * z, Z = f[2] * x + f[5] * y + f[8] * z, l = Math.sqrt(X * X + Y * Y + Z * Z) || 1; v[w] = X / l; v[w + 1] = Y / l; v[w + 2] = Z / l; }
-          else if (tint && k === 'color') { const j = arr === white ? 0 : i * 3; v[w] = arr[j] * tone.r; v[w + 1] = arr[j + 1] * tone.g; v[w + 2] = arr[j + 2] * tone.b; }
+        for (let a = 0; a < many; a++) {
+          const arr = src[a], s = sizes[a], job = jobs[a];
+          if (job === 1) { const x = arr[i * 3], y = arr[i * 3 + 1], z = arr[i * 3 + 2]; v[w] = e[0] * x + e[4] * y + e[8] * z + e[12]; v[w + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; v[w + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
+          else if (job === 2) { const x = arr[i * 3], y = arr[i * 3 + 1], z = arr[i * 3 + 2], X = f[0] * x + f[3] * y + f[6] * z, Y = f[1] * x + f[4] * y + f[7] * z, Z = f[2] * x + f[5] * y + f[8] * z, l = Math.sqrt(X * X + Y * Y + Z * Z) || 1; v[w] = X / l; v[w + 1] = Y / l; v[w + 2] = Z / l; }
+          else if (job === 3) { const j = arr === white ? 0 : i * 3; v[w] = arr[j] * tone.r; v[w + 1] = arr[j + 1] * tone.g; v[w + 2] = arr[j + 2] * tone.b; }
           else for (let j = 0; j < s; j++) v[w + j] = arr[i * s + j];
           w += s;
         }
@@ -171,15 +172,15 @@
       for (const p of gl.info.programs) { if (known.has(p)) continue; known.add(p); const none = p.getUniforms(), List = none.constructor; p.getUniforms = () => { if (handing) return none; const list = new List(ctx, p.program); p.getUniforms = () => list; return list; }; }
       scene.traverse((o) => { for (const m of [].concat(o.material || [])) gl.properties.get(m).currentProgram = undefined; });
     };
-    const rise = world.land.height, rest = () => SC.lite && SC.breath(), land = await SC.buildScene(map, scene, world), _0 = ready(), _3 = await rest(), trees = SC.buildTrees(world, scene), _ = SC.buildFurniture(world, scene), _1 = ready(), jets = SC.buildLandmarks(map, scene, world.land), _4 = await rest(), _2 = await join(scene, rest), _5 = await rest(), _6 = SC.lite && SC.sendOff(), fixed = scene.children.length, people = SC.makePeople(scene, world.land), patches = SC.makePatches(scene, world.land), movers = scene.children.slice(fixed), cover = makeCover(SC.hides || []), hide = makeHiding(scene, gl, cover, trees, close, rise); SC.hidden = (cam, ...box) => cover.at(cam.position) && cover.hides(...box);
+    const rise = world.land.height, rest = () => SC.lite && SC.breath(), land = await SC.buildScene(map, scene, world), _0 = ready(), _3 = await rest(), _a = await SC.turn(0.7), trees = await SC.buildTrees(world, scene), _b = await SC.turn(0.76), _ = await SC.buildFurniture(world, scene), _1 = ready(), _c = await SC.turn(0.82), jets = SC.buildLandmarks(map, scene, world.land), _4 = await rest(), _d = await SC.turn(), _2 = await join(scene, rest), _5 = await rest(), _6 = SC.sendOff(), fixed = scene.children.length, people = SC.makePeople(scene, world.land), patches = SC.makePatches(scene, world.land), movers = scene.children.slice(fixed), cover = makeCover(SC.hides || []), hide = makeHiding(scene, gl, cover, trees, close, rise); SC.hidden = (cam, ...box) => cover.at(cam.position) && cover.hides(...box);
 
     // A soft column of light over the door you need.
     const beamTex = SC.canvasTexture(4, 128, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,.85)'); c.fillStyle = g; c.fillRect(0, 0, w, h); }, false);
     const beam = new T.Mesh(new T.CylinderGeometry(2.2, 2.2, 46, 24, 1, true).translate(0, 23, 0), new T.MeshBasicMaterial({ map: beamTex, color: SC.tint('#e0202f'), transparent: true, side: T.DoubleSide, depthWrite: false, fog: false }));
     const ring = new T.Mesh(new T.RingGeometry(2.5, 3.1, 40).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: SC.tint('#e0202f'), transparent: true, opacity: 0.9, depthTest: false })); ring.renderOrder = -10;
     scene.add(beam, ring);
-    // Yellow ones mark the halls with an errand waiting.
-    const posts = [0, 1, 2].map(() => [beam, ring].map((m) => { const n = new T.Mesh(m.geometry, m.material.clone()); n.material.color.copy(SC.tint('#ffc31f')); n.renderOrder = m.renderOrder; n.visible = false; scene.add(n); return n; }));
+    // Yellow ones mark the halls with an errand waiting, and green ones the halls on today's list.
+    const posts = [0, 1, 2, 3, 4].map((i) => [beam, ring].map((m) => { const n = new T.Mesh(m.geometry, m.material.clone()); n.material.color.copy(SC.tint(i < 3 ? '#ffc31f' : '#2fc07a')); n.renderOrder = m.renderOrder; n.visible = false; scene.add(n); return n; }));
 
     const N = 2600, drops = new Float32Array(N * 3), r = SC.rng(4); for (let i = 0; i < N * 3; i++) drops[i] = r();
     const flakeTex = SC.canvasTexture(32, 32, (c) => { const g = c.createRadialGradient(16, 16, 0, 16, 16, 15); g.addColorStop(0, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 32, 32); }, false);
@@ -260,7 +261,7 @@
       const f = snap ? 1 : 1 - Math.exp(-ease * dt); eye.lerp(wantEye, f); aim.lerp(wantAim, f); snap = false;
       const j = calm ? 0 : g.shake * 0.09; cam.position.set(eye.x + Math.sin(g.time * 61) * j, eye.y + Math.cos(g.time * 53) * j, eye.z); cam.lookAt(aim);
       // The view widens with speed, so a fast ride feels fast.
-      const fov = (cam.aspect < 0.8 ? 72 : 60) + (calm || g.mode !== 'ride' ? 0 : Math.min(18, Math.max(0, me.v - 4) * 0.8) + (me.boost ? 5 : 0)); cam.fov += (fov - cam.fov) * Math.min(1, dt * 5); cam.updateProjectionMatrix();
+      const fov = (cam.aspect < 0.8 ? 72 : 60) + (calm || g.mode !== 'ride' ? 0 : Math.min(18, Math.max(0, me.v - 4) * 0.8) + (me.boost ? 5 : 0)); cam.fov += (fov - cam.fov) * (f === 1 ? 1 : Math.min(1, dt * 5)); cam.updateProjectionMatrix();
     }
 
     const best = Math.min(devicePixelRatio || 1, 1.5); let ratio = best, w = 0, h = 0, plain = false;
@@ -286,6 +287,7 @@
     resize(); addEventListener('resize', resize);
     setSky('clear'); ready();
 
+    await SC.turn(0.95); SC.sendOff(); await SC.painter.settled(SC.breath); SC.painter.rest();
     return {
       cut() { snap = true; }, gl, cam, sort: (c, t) => trees.near(c, t),
       shade(v) { plain = !v; }, pace,
@@ -302,7 +304,7 @@
         SC.tidy(); setSky(SC.skyNow(g)); camera(g, dt); people(g); patches.draw(g);
         const on = g.mode !== 'title' && g.mode !== 'report', d = on && g.dest(); beam.visible = ring.visible = !!d;
         if (d) { const far = Math.hypot(d.x - g.me.x, d.y - g.me.y); const y = rise(d.x, d.y); beam.position.set(d.x, y, d.y); ring.position.set(d.x, y + 0.04, d.y); beam.material.opacity = SC.clamp((far - 4) / 40, 0.12, 0.6); ring.scale.setScalar(1 + (calm ? 0 : Math.sin(g.time * 4) * 0.05)); }
-        posts.forEach(([b, o], i) => { const p = on && g.style === 'roam' && !g.errand && g.offers[i]; b.visible = o.visible = !!p; if (!p) return; const y = rise(p.x, p.y); b.position.set(p.x, y, p.y); o.position.set(p.x, y + 0.04, p.y); b.material.opacity = SC.clamp((Math.hypot(p.x - g.me.x, p.y - g.me.y) - 4) / 60, 0.1, 0.45); });
+        const goals = SC.goals(g); posts.forEach(([b, o], i) => { const p = on && g.style === 'roam' && !g.errand && (i < 3 ? g.offers[i] : goals[i - 3]); b.visible = o.visible = !!p; if (!p) return; const y = rise(p.x, p.y); b.position.set(p.x, y, p.y); o.position.set(p.x, y + 0.04, p.y); b.material.opacity = SC.clamp((Math.hypot(p.x - g.me.x, p.y - g.me.y) - 4) / 60, 0.1, 0.45); });
         cam.getWorldDirection(ahead); const c0 = g.mode === 'title' ? { x: aim.x, y: aim.z } : g.me, hx = c0.x + ahead.x * reach * 0.45, hz = c0.y + ahead.z * reach * 0.45, jump = Math.hypot(hx - lastX, hz - lastZ) > 9; tick++;
         // Close shadows are redrawn every frame. The wide map takes turns with the map of heights, so no frame pays for all three.
         const { x: nearby, y: shady } = SC.skyLight.ease.value, few = pace.work || SC.lite ? 2 : 1, lift = shady > 0 && !above.near(c0.x, c0.y);

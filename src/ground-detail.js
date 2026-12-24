@@ -163,7 +163,7 @@
     cell(CELL.heap, () => { const tones = ['#7a542a', '#96703a', '#604226', '#a8864a', '#6e4a2c', '#8a5c2c']; for (let i = 0; i < 150; i++) { const x = (r() + r() + r() - 1.5) * 80, y = (r() + r() + r() - 1.5) * 52; c.save(); c.translate(x, y); c.rotate(r() * 6.3); c.fillStyle = 'rgba(20,14,8,.35)'; c.fillRect(-6, 0, 14, 7); c.fillStyle = tones[(r() * 6) | 0]; c.beginPath(); c.ellipse(0, 0, 8.5, 4.6, 0, 0, 6.29); c.fill(); c.restore(); } });
   }, false);
 
-  function streetwork(map, scene, world, { plain, lay }, at) {
+  async function streetwork(map, scene, world, { plain, lay }, at) {
     const { land, surface } = world, { ROAD, GRASS } = SC.SURF, S = new SC.Soup(), r = SC.rng(4242), roads = map.ways.filter((w) => w.k === 'road'), paths = map.ways.filter((w) => w.k === 'path' || w.k === 'cross' || w.k === 'steps');
     const inMap = (x, y) => x > land.x0 + 8 && y > land.y0 + 8 && x < land.x1 - 8 && y < land.y1 - 8, UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
     // Pieces of path, by the ten metre square they lie in, so kerbs can drop where a path comes down to the street.
@@ -195,6 +195,7 @@
     }
     const kerbs = SC.groundMaterial(plain, '#ffffff', false, 'kerb'), made = []; for (const part of S.tiles(90)) { if (!part.p.length) continue; const m = part.mesh(kerbs); m.receiveShadow = true; m.renderOrder = -8; m.name = 'kerb'; m.geometry.computeBoundingSphere(); made.push(m); scene.add(m); }
 
+    await SC.turn();
     // Everything flat: [what, x, y, length, width, heading, tint].
     const flat = [], put = (what, x, y, l, w, dir, tint) => { if (inMap(x, y)) flat.push([what, x, y, l, w, dir, tint]); };
     for (const [x, y, dir] of drains) { put('grate', x, y, 0.95, 0.95, dir); if (r() < 0.6) put('heap', x + Math.cos(dir) * 0.9, y + Math.sin(dir) * 0.9, 1.3, 0.8, dir); }
@@ -206,8 +207,10 @@
     });
     // Cuts for pipes: each fills a strip of one slab, from the kerb or a lane joint to the next, with one edge on the cross joint. The joints are where the street shader draws them.
     for (const w of roads) { const q = SC.rng(Math.round(w.p[0][0] * 7 + w.p[0][1] * 13)), lanes = Math.max(1, Math.floor(w.w / 2 / 1.7)), wide = w.w / lanes; let gone = w.p[0][0] % 6; for (let i = 1; i < w.p.length; i++) { const [a, b] = [w.p[i - 1], w.p[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L; for (let k = Math.ceil(gone / 4.6); k * 4.6 + 3 < gone + L; k++) { if (q() > 0.055) continue; const long = [1.15, 1.5, 2.3][(q() * 3) | 0], d = k * 4.6 - gone + long / 2, o = ((Math.floor(q() * lanes) + 0.5) / lanes - 0.5) * w.w, x = a[0] + ux * d - uy * o, y = a[1] + uy * d + ux * o; if (dry(x, y)) put('patch', x, y, long * 1.06, wide * 1.04, Math.atan2(uy, ux)); } gone += L; } }
+    await SC.turn();
     // Leaves drift against the edges of walks near trees; a lid here and there.
     for (const w of map.ways) if (w.k === 'path') along(w.p, 7, (x, y, ux, uy) => { const dir = Math.atan2(uy, ux), s = r() < 0.5 ? 1 : -1, h = w.w / 2 - 0.12, X = x - uy * h * s, Y = y + ux * h * s, shade = at(X, Y, 2); if (r() < shade * 0.6) put('heap', X, Y, 1.0 + r() * 1.2, 0.5 + r() * 0.5, dir + (r() - 0.5) * 0.3); if (r() < 0.02) put('valve', x, y, 0.4, 0.4, dir); else if (r() < 0.008) put('water', x, y, 1.3, 1, r() * 6); });
+    await SC.turn();
     // Bumpy pads where a walk steps down to a crossing: brick red on most, yellow on some.
     const pads = []; for (const w of map.ways) if (w.k === 'cross') { const n = w.p.length; for (const [a, b] of [[w.p[0], w.p[1]], [w.p[n - 1], w.p[n - 2]]]) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L; let d = -3; while (d < L && d < 9 && surface(a[0] + ux * d, a[1] + uy * d) !== ROAD && !near2(a[0] + ux * d, a[1] + uy * d)) d += 0.25; if (d >= Math.min(L, 9)) continue; const x = a[0] + ux * (d - 0.75), y = a[1] + uy * (d - 0.75); if (surface(x, y) === ROAD || surface(x, y) === GRASS || at(x, y) < 0.55 || pads.some((p) => Math.hypot(p[0] - x, p[1] - y) < 2.4)) continue; pads.push([x, y]); const c = r() < 0.72 ? 'red' : 'yellow', dir = Math.atan2(uy, ux); for (const o of [-0.61, 0.61]) put(c, x - uy * o, y + ux * o, 0.62, 1.2, dir); } }
     // The crossing is painted over the street, so the street's own width says where the kerb is.
@@ -215,16 +218,17 @@
     // Oil under where engines stop, and a word on a few bays.
     const full = new Set(world.parked.cars.map((c) => Math.round(c.x) + ',' + Math.round(c.y)));
     for (const p of world.parked.stalls) { const k = r(), c = Math.cos(p.dir), s = Math.sin(p.dir), o = 1.2; if (k < 0.5) put('oil', p.x + c * o + r() - 0.5, p.y + s * o + r() - 0.5, 0.9 + r() * 0.9, 0.9 + r() * 0.7, r() * 6); else if (k < 0.55 && !full.has(Math.round(p.x) + ',' + Math.round(p.y))) put(k < 0.525 ? 'visitor' : 'reserved', p.x - c * 1.2, p.y - s * 1.2, 1.7, 1.7, p.dir + 1.57); else if (k > 0.975) { put('patch', p.x, p.y, 2.2 + r() * 2, 2.5, p.dir); r(); } }
+    await SC.turn();
     // The lot's own asphalt under aisles that run past the mapped edge of a lot.
     lay(-27, SC.groundTextures().tar, 9, (soup, z) => { for (const q of SC.groundAisles) soup.ribbon(q.p, q.w + 0.9, z, [1.05, 1.05, 1.05]); }, '#ffffff', { kind: 'lot' });
     lay(-19.5, sheetPicture(), 1, (soup) => { for (const [what, x, y, l, w, dir] of flat) { const k = CELL[what], u0 = (k % 4) / 4 + 0.004, v1 = 1 - (k >> 2) / 4 - 0.004, q = 0.242, c = Math.cos(dir), s = Math.sin(dir), pts = [[-l, w], [l, w], [l, -w], [-l, -w]].map(([a, b]) => [x + (c * a - s * b) / 2, 0, y + (s * a + c * b) / 2]); soup.quad(...pts, [0, 1, 0], UV.map(([a, b]) => [u0 + a * q, v1 - q + b * q])); } }, '#ffffff', { kind: 'decal' });
     return made;
   }
 
-  SC.buildGroundDetail = function (map, scene, world, kit) {
+  SC.buildGroundDetail = async function (map, scene, world, kit) {
     kit.lay(-25.5, SC.groundTextures().slab, 6, (s, z) => { for (const [x, y, u, v, w] of POURED[map.id] || []) s.ribbon([[x, y], [u, v]], w, z); kit.laid.push(s.p.slice()); }, '#ffffff', { kind: 'slab' });
-    const { land } = world, at = finishMap(kit.laid), grass = blades(scene, land);
-    const kerbs = streetwork(map, scene, world, kit, at), old = scene.onBeforeRender, look = (e) => { for (const m of kerbs) { const b = m.geometry.boundingSphere; m.visible = Math.hypot(b.center.x - e.x, b.center.z - e.z) < b.radius + 110; } }; // A kerb is too low to see from far off.
+    await SC.turn(); const { land } = world, at = finishMap(kit.laid); await SC.turn(); const grass = blades(scene, land); await SC.turn();
+    const kerbs = await streetwork(map, scene, world, kit, at), old = scene.onBeforeRender, look = (e) => { for (const m of kerbs) { const b = m.geometry.boundingSphere; m.visible = Math.hypot(b.center.x - e.x, b.center.z - e.z) < b.radius + 110; } }; // A kerb is too low to see from far off.
     scene.onBeforeRender = function (r, s, cam) { old.apply(this, arguments); look(cam.position); };
     return {
       snow(on) { grass.visible = !on; } };

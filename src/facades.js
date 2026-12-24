@@ -111,21 +111,28 @@
     c.stroke = (...a) => { own.stroke.apply(c, a); if (!c.mute) { r.lineWidth = c.lineWidth; r.strokeStyle = '#000'; r.stroke(...a); } };
   };
   // Tall single bays get a bigger canvas, so their patterns stay the right size.
-  SC.facadeTexture = (k) => {
-    const f = F[k], n = f.fit ? 4 : 1, m = f.fit ? 2 : 1, side = document.createElement('canvas'), r = side.getContext('2d', { willReadFrequently: true }); let mortar; side.width = side.height = S * m; r.fillStyle = '#000'; r.fillRect(0, 0, S * m, S * m); r.scale(m / n, m / n);
-    const t = SC.canvasTexture(S * n, S * n, (c) => {
+  // Gives the picture, its relief, the colour of its mortar if it is brick, and whether the strip between bays is bare wall, so a pipe can run down it.
+  SC.paintWall = (k) => {
+    const f = F[k], n = f.fit ? 4 : 1, m = f.fit ? 2 : 1, sheet = (w) => { const q = document.createElement('canvas'); q.width = q.height = w; return q; }, side = sheet(S * m), r = side.getContext('2d', { willReadFrequently: true }), face = sheet(S * n), c = face.getContext('2d', { willReadFrequently: true }); r.fillStyle = '#000'; r.fillRect(0, 0, S * m, S * m); r.scale(m / n, m / n);
+    {
       pair(c, r);
       // The bare wall is painted once, then copied across the bigger pictures.
       c.save(); c.beginPath(); c.rect(0, 0, S, S); c.clip(); f.wall(c); c.restore(); const q = S * m / n, copy = (x, z) => { const own = Object.getPrototypeOf(x); for (let k = 1; k < n; k *= 2) { own.drawImage.call(x, x.canvas, 0, 0, z * k, z, z * k, 0, z * k, z); } for (let k = 1; k < n; k *= 2) own.drawImage.call(x, x.canvas, 0, 0, z * n, z * k, 0, z * k, z * n, z * k); };
       if (n > 1) { copy(c, S); r.save(); r.setTransform(1, 0, 0, 1, 0, 0); copy(r, q); r.restore(); }
-      c.scale(n, n); f.draw(c); mortar = c.mortar;
-    }, true, true);
-    t.mortar = SC.tint(mortar || '#a58f80').lerp(SC.tint('#aba191'), 0.6); t.brick = !!mortar; t.body = SC.tint(clay(hex6(f.map)));
-    // Whether the strip between bays is bare wall, so a pipe can run down it.
-    const px = r.getImageData(0, 0, S * m, S * m).data; t.gap = true; for (let y = 0; y < S * m && t.gap; y += 2) for (const x of [0, 10, 21, S - 1, S - 11, S - 22].map((v) => v * m)) if (px[(y * S * m + x) * 4] > 20) t.gap = false; SC.free(px);
-    const G = globalThis.THREE, e = t.relief = new G.CanvasTexture(SC.half(side, true)); e.wrapS = e.wrapT = G.RepeatWrapping; e.anisotropy = 2;
-    if (SC.lite) { e.format = G.RGBFormat; e.type = G.UnsignedShort565Type; } // half the memory, and as good for this
-    SC.letGo(e, () => { const q = SC.facadeTexture(k); if (t.give) t.give(q.image); return q.relief.image; }); t.again = () => { const q = SC.facadeTexture(k); if (e.give) e.give(q.relief.image); return q.image; };
-    return t;
+      c.scale(n, n); f.draw(c);
+    }
+    const px = r.getImageData(0, 0, S * m, S * m).data; let gap = true; for (let y = 0; y < S * m && gap; y += 2) for (const x of [0, 10, 21, S - 1, S - 11, S - 22].map((v) => v * m)) if (px[(y * S * m + x) * 4] > 20) gap = false;
+    return { face, side, mortar: c.mortar, gap };
+  };
+  SC.mortarOf = (hex) => SC.tint(hex || '#a58f80').lerp(SC.tint('#aba191'), 0.6);
+  // The same as pictures for the graphics chip, painted here and now.
+  SC.wallHere = (k) => { const G = globalThis.THREE, q = SC.paintWall(k), t = new G.CanvasTexture(SC.half(q.face, true)); t.relief = new G.CanvasTexture(SC.half(q.side, true)); return Object.assign(t, { mortar: SC.mortarOf(q.mortar), brick: !!q.mortar, gap: q.gap }); };
+  // The painters (src/painter.js) may still be at work on a wall when it is asked for. Its pictures are then empty until they are done.
+  SC.facadeTexture = (k) => {
+    const G = globalThis.THREE, t = new G.Texture(), e = t.relief = new G.Texture(), facts = SC.WALL_FACTS ? SC.WALL_FACTS[k] : 4; t.body = SC.tint(clay(hex6(F[k].map))); t.mortar = SC.mortarOf();
+    for (const q of [t, e]) { q.wrapS = q.wrapT = G.RepeatWrapping; } t.encoding = G.sRGBEncoding; t.anisotropy = 8; e.anisotropy = 2; if (SC.lite) { e.format = G.RGBFormat; e.type = G.UnsignedShort565Type; } // half the memory, and as good for this
+    SC.letGo(t, () => { const q = SC.wallHere(k); if (e.give) e.give(q.relief.image); return q.image; }); SC.letGo(e, () => { const q = SC.wallHere(k); if (t.give) t.give(q.image); return q.relief.image; }); if (SC.lite) t.needsUpdate = e.needsUpdate = true;
+    if (facts < 4 && SC.painter.wall(k, t)) { t.gap = !!(facts & 1); t.brick = !!(facts & 2); return t; }
+    const q = SC.wallHere(k); Object.assign(t, { mortar: q.mortar, brick: q.brick, gap: q.gap }); for (const [to, from] of [[t, q], [e, q.relief]]) { if (to.give) { to.give(from.image); to.send(); } else { to.image = from.image; to.needsUpdate = true; } } return t;
   };
 })((globalThis.SC = globalThis.SC || {}));

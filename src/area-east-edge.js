@@ -11,7 +11,7 @@
   const wallX = (y) => lerp(WALL, y, 1, 0), deep = (y) => lerp([[TOP, 4.2], [785, 4.2], [830, 2.6], [870, 0.6], [END, 0]], y, 0, 1);
   const CREEK = [[1106, 238], [1133, 274], [1159, 306], [1187, 342], [1219, 379], [1252, 402], [1290, 428], [1330, 458], [1360, 486]];
   const STREAM = [[1407, 552], [1409, 600], [1411, 650], [1411.5, 700], [1411, 764], [1414, 800], [1425, 850], [1440, 884]];
-  const away = (p, x, y) => { let d = 1e9; for (let i = 1; i < p.length; i++) { const [ax, ay] = p[i - 1], dx = p[i][0] - ax, dy = p[i][1] - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy))); d = Math.min(d, Math.hypot(ax + dx * t - x, ay + dy * t - y)); } return d; };
+  const away = (p, x, y) => { let d = 1e9; for (let i = 1; i < p.length; i++) { const [ax, ay] = p[i - 1], dx = p[i][0] - ax, dy = p[i][1] - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy))), ex = ax + dx * t - x, ey = ay + dy * t - y; if (ex * ex + ey * ey <= d * d * 1.001) d = Math.min(d, Math.hypot(ex, ey)); } return d; };
   const makeLand = SC.makeLand; let landMesh = null;
   SC.makeLand = function (map) {
     if (map.id !== 'city') return makeLand(map);
@@ -20,7 +20,7 @@
     const L = map.land, up = L.v.slice(), kerb = map.ways.filter((w) => w.k === 'road' || w.k === 'service').map((w) => w.p);
     for (let j = 0; j < L.ny; j++) for (let i = 0; i < L.nx; i++) {
       const x = L.x + i * L.step, y = L.y + j * L.step; if (x < 1080 || y < 220 || y > 500) continue;
-      const d = away(CREEK, x, y), r = Math.min(...kerb.map((p) => away(p, x, y))); if (r > 17) up[j * L.nx + i] -= Math.round(250 * Math.max(0, Math.min(1, (24 - d) / 14)));
+      const d = away(CREEK, x, y); if (d >= 24) continue; const r = Math.min(...kerb.map((p) => away(p, x, y))); if (r > 17) up[j * L.nx + i] -= Math.round(250 * Math.max(0, Math.min(1, (24 - d) / 14)));
     }
     const low = up.slice();
     for (let j = 0; j < L.ny; j++) for (let i = 0; i < L.nx; i++) {

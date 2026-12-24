@@ -120,7 +120,7 @@
     dome({ l, trim, at }) { for (let i = 0; i < 5; i++) { const a = (i / 5) * 1.57, c = ((i + 1) / 5) * 1.57; SC.prism(trim, at[0], l.h + Math.sin(a) * 2.6, at[1], Math.cos(a) * 2.6, Math.max(0.05, Math.cos(c) * 2.6), (Math.sin(c) - Math.sin(a)) * 2.6, 14, rgb('#e6e8e6')); } },
   };
 
-  SC.buildBuildings = function (map, scene, mats, plain, land) {
+  SC.buildBuildings = async function (map, scene, mats, plain, land) {
     const G = T(), walls = {}, trim = new SC.Soup(), roof = new SC.Soup(), small = new SC.Soup(), rand = SC.rng(42), hides = SC.hides = [], skins = {}, skin = (k) => (skins[k] = skins[k] || SC.facadeTexture(k));
     for (const main of SC.dress(map)) {
       if (main.skip) continue;
@@ -179,9 +179,10 @@
       for (const { a, c, n } of way.sides) { const N = [n[0], 0, n[1]]; trim.quad([a[0], foot, a[1]], [c[0], foot, c[1]], [c[0], 1.1, c[1]], [a[0], 1.1, a[1]], N, UV, rgb('#a89c88')); trim.quad([a[0], 1.1, a[1]], [c[0], 1.1, c[1]], [c[0], under, c[1]], [a[0], under, a[1]], N, UV, rgb('#e2d9c6')); }
       for (const q of way.roofs) trim.quad(...q.map((p) => [p[0], under, p[1]]), [0, -1, 0], UV, rgb('#f1ebdd'));
       for (const s of new Set([trim, roof, small, ...Object.values(walls)])) for (let i = (from.find((q) => q[0] === s) || [0, 0])[1] + 1; i < s.p.length; i += 3) s.p[i] += base;
+      await SC.turn();
     }
     const put = (soup, m) => { const mesh = soup.mesh(m); if (soup.e) mesh.geometry.setAttribute('edge', new G.Float32BufferAttribute(soup.e, 4)); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh); return m; };
-    for (const k in walls) { const o = { map: skin(k), vertexColors: true }; put(walls[k], SC.wallLight(new G.MeshLambertMaterial(o))); }
+    for (const k in walls) { const o = { map: skin(k), vertexColors: true }; put(walls[k], SC.wallLight(new G.MeshLambertMaterial(o))); await SC.turn(); }
     const made = put(trim, SC.wallLight(new G.MeshLambertMaterial({ map: plain, vertexColors: true }), false, true)), bits = small.mesh(SC.wallLight(new G.MeshLambertMaterial({ map: plain, vertexColors: true }), false, true)); bits.material.userData.far = 330; bits.receiveShadow = true; scene.add(bits); mats.roof = put(roof, SC.roofLight(new G.MeshLambertMaterial({ map: plain, vertexColors: true, side: G.DoubleSide })));
   };
 })((globalThis.SC = globalThis.SC || {}));

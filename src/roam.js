@@ -2,7 +2,7 @@
 // Say sorry and you get some of those points back. Stay and help and you get more.
 (function (SC) {
   'use strict';
-  const CLOSE = 0.914 + 0.5, RAZOR = 1.08, HOLD = 6, MOST = 5, FAST = 7, AGAIN = 45; // FAST: how quickly you must be passing them, in metres a second. AGAIN: seconds before the same one counts again
+  const CLOSE = 0.914 + 0.5, RAZOR = 1.08, HOLD = 8, MOST = 5, FAST = 7, AGAIN = 45; // FAST: how quickly you must be passing them, in metres a second. AGAIN: seconds before the same one counts again  HOLD: seconds a streak lives after its last near miss
   // top, turn, push, grip: compared with the scooter  grass: speed kept on grass  sway: how much it wanders  pays: points multiplier  step: how fast the legs go
   SC.RIDES = {
     scooter: { name: 'Scooter', top: 1, turn: 1, push: 1, grip: 1, grass: 1, sway: 0, pays: 1, step: 1, about: 'Quick and steady.' },
@@ -20,15 +20,17 @@
   const BACK = { sorry: 1 / 3, help: 2 / 3 };
 
   SC.makeRoam = function (g, { map, world, traffic, me, rand, emit, put, place }) {
-    const errands = SC.makeErrands(g, { map, world, me, rand, emit }); g.offers = []; g.errand = null; g.stamps = new Set();
+    const today = SC.makeToday(g, { map, me, emit }), errands = SC.makeErrands(g, { map, world, me, rand, emit, ran: (stars, careful) => { again(); today.ran(stars, careful); }, stamped: () => again() }); g.offers = []; g.errand = null; g.stamps = new Set();
     const fresh = () => ({ errands: 0, stars: 0, stamps: 0, score: 0, chain: 0, hold: 0, best: 0, close: 0, hits: 0, far: 0, secs: 0, top: 0 });
     g.roam = fresh(); g.kind = 'scooter';
-    // sky: clear, rain, dusk or snow  stamps: halls visited on earlier rides
-    g.freeRoam = function (home, kind, sky, stamps) {
+    // A delivery or a stamp keeps a streak alive.
+    function again() { if (g.roam.chain) g.roam.hold = HOLD; }
+    // sky: clear, rain, dusk or snow  stamps: halls visited on earlier rides  day, saved: which day's list to do, and what is done of it
+    g.freeRoam = function (home, kind, sky, stamps, day, saved) {
       const from = map.homes.find((h) => h.n === home) || map.homes[0], [vx, vy] = map.view;
       Object.assign(g, { style: 'roam', open: SC.OPEN[sky] || SC.OPEN.clear, home: from.n, kind: SC.RIDES[kind] ? kind : 'scooter', roam: fresh(), day: 0, leg: 0, plan: [], path: [], field: null, results: [], hits: [], scene: null, zone: null, threat: null, walk: false, pal: false, patrol: false, battery: 100, meet: '' });
       Object.assign(traffic, { wantPeds: 170, wantCars: 9, wantRiders: 8, pedPace: 1.05, sky: g.open.sky, every: true, hunt: false });
-      errands.reset(stamps); put(from); me.dir = Math.atan2(vy - me.y, vx - me.x); traffic.reset(me); me.safe = 1; g.mode = 'ride'; emit('go');
+      errands.reset(stamps); today.reset(day, saved); put(from); me.dir = Math.atan2(vy - me.y, vx - me.x); traffic.reset(me); me.safe = 1; g.mode = 'ride'; emit('go');
     };
     g.swap = function () {
       if (g.mode !== 'ride' || g.style !== 'roam' || g.scene || me.down > 0) return;
@@ -62,26 +64,28 @@
     // Teleport. It ends a streak, so it cannot be used to carry one across campus.
     g.warp = function (to) {
       if (g.style !== 'roam' || g.mode !== 'ride' || g.scene || !to) return false;
-      put(to); me.dir = to.dir; me.safe = 1.5; me.boost = false; g.roam.chain = g.roam.hold = 0; g.shake = 0; traffic.reset(me); emit('warp', { name: to.name }); errands.warped(); return true;
+      put(to); me.dir = to.dir; me.safe = 1.5; me.boost = false; g.roam.chain = g.roam.hold = 0; g.shake = 0; traffic.reset(me); emit('warp', { name: to.name }); errands.warped(); today.warped(); return true;
     };
     // Was that a near miss worth paying for? vx, vy: how fast they were moving themselves.
     g.near = function (o, vx = 0, vy = 0) {
       if (Math.hypot(me.vx - vx, me.vy - vy) < FAST || Math.hypot(me.vx, me.vy) < 4.5 || g.time - (o.met ?? -99) < AGAIN || world.crossed(me.x, me.y, o.x, o.y)) return false;
       o.met = g.time; return true;
     };
-    // Someone went by at `d` metres. Each near miss within six seconds of the last is worth more.
-    g.pass = function (who, d) {
+    // `o` went by at `d` metres. Each near miss within eight seconds of the last is worth more. side: 1 if they were on your right, -1 on your left
+    g.pass = function (who, d, o) {
       const R = g.roam, razor = d < RAZOR; R.chain++; R.hold = HOLD; R.close++; R.best = Math.max(R.best, R.chain);
       const times = Math.min(MOST, R.chain), points = Math.round((PASS[who][razor ? 1 : 0] * times * SC.RIDES[g.kind].pays) / 5) * 5;
-      R.score += points; R.top = Math.max(R.top, points); g.battery = Math.min(100, g.battery + 15); emit('pass', { who, razor, points, times });
+      R.score += points; R.top = Math.max(R.top, points); g.battery = Math.min(100, g.battery + 15); emit('pass', { who, razor, points, times, side: o && (o.y - me.y) * Math.cos(me.dir) < (o.x - me.x) * Math.sin(me.dir) ? -1 : 1 }); today.passed(razor);
     };
-    g.bump = function (who) { const R = g.roam, cost = Math.max(COST[who], Math.ceil((R.top * 1.2) / 10) * 10); R.score -= cost; R.hits++; R.chain = 0; R.hold = 0; emit('bump', { who, points: -cost }); return cost; };
+    g.bump = function (who) { const R = g.roam, cost = Math.max(COST[who], Math.ceil((R.top * 1.2) / 10) * 10); R.score -= cost; R.hits++; R.chain = 0; R.hold = 0; today.bumped(); emit('bump', { who, points: -cost }); return cost; };
+    // How much of a streak's time is left, from 0 to 1.
+    g.lasts = () => (g.roam.chain ? Math.max(0, g.roam.hold / HOLD) : 0);
     return {
       CLOSE,
       // What you can do about it, and what each is worth. cost: what the hit took from you.
       choices: (cost = 0) => SC.CHOICES.map((c) => { const back = Math.round((cost * (BACK[c.how] || 0)) / 10) * 10; return { ...c, back, cost: back ? `Get ${back.toLocaleString()} points back` : 'Get nothing back' }; }),
       amends(how, points) { g.roam.score += points; emit('amends', { how, points }); },
-      step(dt) { const R = g.roam; if (g.scene) return; R.secs += dt; R.far += Math.abs(me.v) * dt; if (R.hold > 0 && (R.hold -= dt) <= 0) R.chain = 0; errands.step(dt); },
+      step(dt) { const R = g.roam; if (g.scene) return; R.secs += dt; R.far += Math.abs(me.v) * dt; if (R.hold > 0 && (R.hold -= dt) <= 0) R.chain = 0; errands.step(dt); today.step(); },
     };
   };
 })((globalThis.SC = globalThis.SC || {}));

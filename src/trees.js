@@ -171,7 +171,7 @@
   // Where each grade of detail stops, in metres.
   const REACH = [34, 118, 900], LOW = [18, 64, 240];
 
-  SC.buildTrees = function (world, scene) {
+  SC.buildTrees = async function (world, scene) {
     const G = T(), { land } = world, KINDS = SC.TREE_KINDS, phone = Math.min(globalThis.innerWidth || 1e4, globalThis.innerHeight || 1e4) < 600, time = { value: 0 }, stand = { value: new G.Vector3(0, 0, 1) }, white = { value: 0 }, glow = SC.leafGlow = { value: 0.12 }; SC.leafWide = SC.leafWide || { value: 1e4 }; // Leaves between the camera and the rider thin out, in the middle of a picture this wide.
     const all = [...world.trees, ...(scene.userData.far || []), ...hedges(world), ...world.under, ...(world.map.plants || []).map(([x, y, kind, r, h], i) => ({ x, y, kind, r, h, t: (i * 0.618034) % 1 }))]; clip(all);
     // Evergreens beside a walk are kept pruned back to its edge, as the grounds crew does.
@@ -214,6 +214,7 @@
       for (const m of new Set([near, far])) m.onBeforeCompile = (s) => { Object.assign(s.uniforms, { time, stand, white, wetted: SC.wetted || { value: 0 } }); s.vertexShader = 'varying vec3 vWood;\n' + BEND + s.vertexShader.replace('#include <begin_vertex>', SWAY + THIN + '\nvWood=vec3(bits.x,normal.y,1.);\n#ifdef USE_INSTANCING\nvWood.z=1.14+.38*own(instanceMatrix[3].xz+3.7);\n#endif'); s.fragmentShader = 'uniform float white,wetted; varying vec3 vWood;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb*vWood.x*vWood.z*(1.-wetted*.9),vec3(.78,.83,.88),white*smoothstep(.45,.8,vWood.y));'); };
       return { near, far };
     })());
+    await SC.turn();
     const bins = {}, M = new G.Matrix4(), q = new G.Quaternion(), up = new G.Vector3(0, 1, 0), P = new G.Vector3(), Z = new G.Vector3(), slope = (x, y, dx, dy) => (land.height(x + dx, y + dy) - land.height(x - dx, y - dy)) / 2;
     for (const t of all) {
       const name = t.shape || SC.treeKind(t), k = KINDS[name], y = land.height(t.x, t.y) - 0.05;
@@ -229,6 +230,7 @@
         const turn = new G.InstancedBufferAttribute(new Float32Array(n * 4), 4); turn.setUsage(G.DynamicDrawUsage); leaf.setAttribute('turn', turn);
         const L = mesh(leaf, lm, n, g < 2); paint(L, n); L.customDepthMaterial = dm; const W = wood && mesh(wood, g ? skin(k).far : skin(k).near, n, g < 2); if (W) W.customDepthMaterial = wdm; return { L, W, turn, held: new Array(n), fresh: false };
       });
+      await SC.turn();
     }
     const extras = SC.treeExtras ? SC.treeExtras(world, mesh, paint, slope) : null;
     // Only the part of each list in use is sent to the graphics card.

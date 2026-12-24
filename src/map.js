@@ -15,7 +15,7 @@
     for (const { b: z } of map.zones) { q.fillStyle = 'rgba(181,18,31,.22)'; q.strokeStyle = '#b5121f'; q.lineWidth = 1.6 / s; q.fillRect(z[0], z[1], z[2] - z[0], z[3] - z[1]); q.strokeRect(z[0], z[1], z[2] - z[0], z[3] - z[1]); }
   }
 
-  // o.to: where you are going  o.me: where you are  o.homes: halls to pick from  o.home: the one picked  o.aim: where a teleport would land  o.stamps: names of halls visited  o.offers: halls with an errand
+  // o.to: where you are going  o.me: where you are  o.homes: halls to pick from  o.home: the one picked  o.aim: where a teleport would land  o.stamps: names of halls visited  o.offers: halls with an errand  o.goals: halls on today's list
   // o.route: the way there, as points  o.fit: show only the ground round these points
   // Returns a function that turns a point on the canvas back into map metres.
   SC.drawMap = function (c, map, o) {
@@ -37,7 +37,7 @@
     const dot = (p, r, col) => { q.fillStyle = col; q.strokeStyle = '#fff'; q.lineWidth = 3; q.beginPath(); q.arc(X(p.x), Y(p.y), r, 0, 7); q.fill(); q.stroke(); };
     for (const p of o.homes || []) if (p.n !== o.home) dot(p, 7, '#1d1a19');
     if (o.stamps) for (const p of map.dests) { const yes = o.stamps.has(p.n), x = X(p.x), y = Y(p.y); q.beginPath(); q.arc(x, y, yes ? 7 : 4, 0, 7); q.fillStyle = yes ? '#b5121f' : '#fff'; q.strokeStyle = yes ? '#fff' : '#b5121f'; q.lineWidth = 2; q.fill(); q.stroke(); if (yes) { q.beginPath(); q.moveTo(x - 3, y); q.lineTo(x - 0.8, y + 2.6); q.lineTo(x + 3.2, y - 2.6); q.stroke(); } }
-    for (const p of o.offers || []) dot(p, 8, '#e0a100');
+    for (const p of o.offers || []) dot(p, 8, '#e0a100'); for (const p of o.goals || []) dot(p, 8, '#23875a');
     if (o.stamps && o.names) names(q, map, to || {}, X, Y);
     const mine = o.aim ? { ...o.aim, label: o.aim.name[0].toUpperCase() + o.aim.name.slice(1) } : (o.homes || []).find((p) => p.n === o.home);
     if (mine) {
@@ -67,7 +67,7 @@
 
   // The corner map: the ground round you, turned so that the way you face is up. The class you are heading for sits on the rim until it is in view.
   const SHARP = 1.6, ACROSS = 200, LOW = 0.62; let small = null;
-  SC.drawMini = function (c, map, me, to, offers = [], route = []) {
+  SC.drawMini = function (c, map, me, to, offers = [], route = [], goals = []) {
     const d = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth; if (!w) return;
     if (c.width !== Math.round(w * d)) c.width = c.height = Math.round(w * d);
     if (!small || small.map !== map) {
@@ -84,7 +84,7 @@
     // Slides a point that is out of view in to the rim, along the line from the rider.
     const rim = ([x, y], m) => { const dx = x - cx, dy = y - cy, k = Math.min(1, (dx > 0 ? w - m - cx : cx - m) / (Math.abs(dx) || 1e-6), (dy > 0 ? w - m - cy : cy - m) / (Math.abs(dy) || 1e-6)); return [cx + dx * k, cy + dy * k]; };
     const [nx, ny] = rim([cx + sn * w * 2, cy - cs * w * 2], 11); q.font = '900 14px Overpass, Arial, sans-serif'; q.textAlign = 'center'; q.fillStyle = '#5b5350'; q.strokeText('N', nx, ny + 5); q.fillText('N', nx, ny + 5);
-    for (const p of to ? [to] : offers) { const [x, y] = rim(at(p.x, p.y), 10); q.fillStyle = to ? '#b5121f' : '#e0a100'; q.beginPath(); q.arc(x, y, to ? 7 : 6, 0, 7); q.fill(); q.stroke(); }
+    for (const p of to ? [to] : [...goals, ...offers]) { const [x, y] = rim(at(p.x, p.y), 10); q.fillStyle = to ? '#b5121f' : goals.includes(p) ? '#23875a' : '#e0a100'; q.beginPath(); q.arc(x, y, to ? 7 : 6, 0, 7); q.fill(); q.stroke(); }
     q.translate(cx, cy); q.beginPath(); q.moveTo(0, -11); q.lineTo(8, 8); q.lineTo(0, 4); q.lineTo(-8, 8); q.closePath(); q.fillStyle = '#1d1a19'; q.stroke(); q.fill();
   };
 

@@ -8,28 +8,30 @@
   const strokes = (c, w, h, n, cols, a, b, wide, seed, way) => { const r = SC.rng(seed); c.lineWidth = wide; for (let k = 0; k < cols.length; k++) { c.strokeStyle = cols[k]; c.beginPath(); for (let i = k; i < n; i += cols.length) { const x = r() * w, y = r() * h, t = way === undefined ? r() * 3.1416 : way, l = a + r() * (b - a), dx = Math.cos(t) * l, dy = Math.sin(t) * l; for (const ox of x + dx > w ? [0, -w] : x + dx < 0 ? [0, w] : [0]) for (const oy of y + dy > h ? [0, -h] : [0]) { c.moveTo(x + ox, y + oy); c.lineTo(x + ox + dx, y + oy + dy); } } c.stroke(); } };
   // Soft round stains.
   const blots = (c, w, h, n, cols, size, seed) => { const r = SC.rng(seed); for (let i = 0; i < n; i++) { const x = r() * w, y = r() * h, s = size * (0.3 + r()); c.fillStyle = cols[i % cols.length]; for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) if (x + ox > -s && x + ox < w + s && y + oy > -s && y + oy < h + s) for (const k of [1, 0.7, 0.4]) { c.beginPath(); c.ellipse(x + ox, y + oy, s * k, s * k * (0.5 + (i % 5) * 0.1), i, 0, 6.29); c.fill(); } } };
-  let made = null; // Drawn once, then shared by everything that asks.
-  SC.groundTextures = () => (made = made || {
+  // Each is drawn once, then shared by everything that asks.
+  const made = {}, PAINT = {
     // Short blades lying every way, over soil that shows between them.
-    grass: SC.canvasTexture(1024, 1024, (c, w, h) => { fill(c, w, h, '#5c6538'); speckle(c, w, h, 5200, ['rgba(74,80,46,.4)', 'rgba(116,120,70,.3)', 'rgba(98,88,58,.25)'], 9); strokes(c, w, h, 52000, ['#56612f', '#6a7440', '#76804a', '#4c5629', '#808652', '#626c3a', '#8f8d5c'], 5, 13, 1.5, 71); }),
-    snow: SC.canvasTexture(256, 256, (c, w, h) => { fill(c, w, h, '#e9eef2'); speckle(c, w, h, 2600, ['#dde5ec', '#f7fafc', '#d2dce4'], 3); }),
-    slab: SC.canvasTexture(1024, 1024, (c, w, h) => { fill(c, w, h, '#b9b1a2'); blots(c, w, h, 90, ['rgba(150,141,126,.10)', 'rgba(222,215,202,.12)'], 60, 6); speckle(c, w, h, 26000, ['rgba(140,133,121,.30)', 'rgba(222,216,205,.32)', 'rgba(112,104,94,.20)'], 1.8); // Broom marks across each slab, and the smooth band a trowel leaves along its edge.
+    grass: () => SC.canvasTexture(1024, 1024, (c, w, h) => { fill(c, w, h, '#5c6538'); speckle(c, w, h, 5200, ['rgba(74,80,46,.4)', 'rgba(116,120,70,.3)', 'rgba(98,88,58,.25)'], 9); strokes(c, w, h, 52000, ['#56612f', '#6a7440', '#76804a', '#4c5629', '#808652', '#626c3a', '#8f8d5c'], 5, 13, 1.5, 71); }),
+    snow: () => SC.canvasTexture(256, 256, (c, w, h) => { fill(c, w, h, '#e9eef2'); speckle(c, w, h, 2600, ['#dde5ec', '#f7fafc', '#d2dce4'], 3); }),
+    slab: () => SC.canvasTexture(1024, 1024, (c, w, h) => { fill(c, w, h, '#b9b1a2'); blots(c, w, h, 90, ['rgba(150,141,126,.10)', 'rgba(222,215,202,.12)'], 60, 6); speckle(c, w, h, 26000, ['rgba(140,133,121,.30)', 'rgba(222,216,205,.32)', 'rgba(112,104,94,.20)'], 1.8); // Broom marks across each slab, and the smooth band a trowel leaves along its edge.
       strokes(c, w, h, 5200, ['rgba(120,112,100,.10)', 'rgba(232,226,216,.10)'], 40, 120, 1, 31, 0); for (const p of [0, 256, 512, 768]) { c.fillStyle = 'rgba(214,207,194,.35)'; c.fillRect(0, p, w, 12); c.fillRect(0, p + 246, w, 10); c.fillRect(p, 0, 12, h); c.fillRect(p + 246, 0, 10, h); c.fillStyle = 'rgba(74,67,57,.62)'; c.fillRect(0, p, w, 2.6); c.fillRect(p, 0, 2.6, h); } }),
     // Clay pavers in a running bond: muted, no two quite alike, a little out of line, with sand in the joints.
-    paver: SC.canvasTexture(1024, 1024, (c, w, h) => { fill(c, w, h, '#83766b'); const r = SC.rng(8), tones = [[142, 104, 92], [133, 96, 86], [151, 113, 99], [126, 94, 88], [146, 102, 86], [138, 108, 100]]; for (let y = 0, k = 0; y < h; y += 64, k++) for (let x = -64; x < w; x += 128) { const t = tones[(r() * 6) | 0], v = r() * 14 - 7, j = r() * 3; c.fillStyle = `rgb(${t.map((q) => (q + v) | 0)})`; const X = x + (k % 2) * 64 + 3 + j, Y = y + 3 + r() * 2; c.beginPath(); c.moveTo(X + 4, Y); c.lineTo(X + 117, Y + r() * 2); c.lineTo(X + 121, Y + 5); c.lineTo(X + 120, Y + 55); c.lineTo(X + 116, Y + 58); c.lineTo(X + 3, Y + 58 - r() * 2); c.lineTo(X, Y + 53); c.lineTo(X, Y + 5); c.fill(); c.fillStyle = 'rgba(60,42,36,.20)'; c.fillRect(X + 2, Y + 53, 117, 5); c.fillStyle = 'rgba(220,196,180,.14)'; c.fillRect(X + 2, Y, 117, 3); } speckle(c, w, h, 24000, ['rgba(56,38,32,.16)', 'rgba(214,190,172,.14)', 'rgba(150,132,116,.22)'], 2.2); }),
+    paver: () => SC.canvasTexture(1024, 1024, (c, w, h) => { fill(c, w, h, '#83766b'); const r = SC.rng(8), tones = [[142, 104, 92], [133, 96, 86], [151, 113, 99], [126, 94, 88], [146, 102, 86], [138, 108, 100]]; for (let y = 0, k = 0; y < h; y += 64, k++) for (let x = -64; x < w; x += 128) { const t = tones[(r() * 6) | 0], v = r() * 14 - 7, j = r() * 3; c.fillStyle = `rgb(${t.map((q) => (q + v) | 0)})`; const X = x + (k % 2) * 64 + 3 + j, Y = y + 3 + r() * 2; c.beginPath(); c.moveTo(X + 4, Y); c.lineTo(X + 117, Y + r() * 2); c.lineTo(X + 121, Y + 5); c.lineTo(X + 120, Y + 55); c.lineTo(X + 116, Y + 58); c.lineTo(X + 3, Y + 58 - r() * 2); c.lineTo(X, Y + 53); c.lineTo(X, Y + 5); c.fill(); c.fillStyle = 'rgba(60,42,36,.20)'; c.fillRect(X + 2, Y + 53, 117, 5); c.fillStyle = 'rgba(220,196,180,.14)'; c.fillRect(X + 2, Y, 117, 3); } speckle(c, w, h, 24000, ['rgba(56,38,32,.16)', 'rgba(214,190,172,.14)', 'rgba(150,132,116,.22)'], 2.2); }),
     // Big square precast pavers, as on the union plaza.
-    squares: SC.canvasTexture(512, 512, (c, w, h) => { fill(c, w, h, '#8f897e'); const r = SC.rng(9); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = r() * 18 - 9; c.fillStyle = `rgb(${198 + v},${189 + v},${174 + v})`; c.fillRect(x * 128 + 1.5, y * 128 + 1.5, 125, 125); } speckle(c, w, h, 9000, ['rgba(120,112,100,.18)', 'rgba(235,228,214,.2)'], 1.6); }),
+    squares: () => SC.canvasTexture(512, 512, (c, w, h) => { fill(c, w, h, '#8f897e'); const r = SC.rng(9); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = r() * 18 - 9; c.fillStyle = `rgb(${198 + v},${189 + v},${174 + v})`; c.fillRect(x * 128 + 1.5, y * 128 + 1.5, 125, 125); } speckle(c, w, h, 9000, ['rgba(120,112,100,.18)', 'rgba(235,228,214,.2)'], 1.6); }),
     // Small blue-grey pavers, and tan walks of exposed pebbles.
-    blue: SC.canvasTexture(256, 256, (c, w, h) => { fill(c, w, h, '#5f6972'); const r = SC.rng(15); for (let y = 0, k = 0; y < h; y += 32, k++) for (let x = -32; x < w; x += 64) { const v = r() * 18 - 9; c.fillStyle = `rgb(${116 + v},${128 + v},${139 + v})`; c.fillRect(x + (k % 2) * 32, y, 62, 30); } }),
-    pebble: SC.canvasTexture(256, 256, (c, w, h) => { fill(c, w, h, '#b7a28d'); speckle(c, w, h, 7000, ['#c9b7a2', '#a28c78', '#8f7b6b', '#d3c4b0'], 2); c.fillStyle = 'rgba(90,76,62,.5)'; c.fillRect(0, 0, w, 2); }),
+    blue: () => SC.canvasTexture(256, 256, (c, w, h) => { fill(c, w, h, '#5f6972'); const r = SC.rng(15); for (let y = 0, k = 0; y < h; y += 32, k++) for (let x = -32; x < w; x += 64) { const v = r() * 18 - 9; c.fillStyle = `rgb(${116 + v},${128 + v},${139 + v})`; c.fillRect(x + (k % 2) * 32, y, 62, 30); } }),
+    pebble: () => SC.canvasTexture(256, 256, (c, w, h) => { fill(c, w, h, '#b7a28d'); speckle(c, w, h, 7000, ['#c9b7a2', '#a28c78', '#8f7b6b', '#d3c4b0'], 2); c.fillStyle = 'rgba(90,76,62,.5)'; c.fillRect(0, 0, w, 2); }),
     // Red brick set in a grid of concrete bands, east of the stadium.
-    court: SC.canvasTexture(512, 512, (c, w, h) => { fill(c, w, h, '#8d6a5a'); const r = SC.rng(18); for (let y = 0, k = 0; y < h; y += 13, k++) for (let x = -26; x < w; x += 26) { const v = r() * 34 - 12; c.fillStyle = `rgb(${160 + v},${92 + v},${72 + v})`; c.fillRect(x + (k % 2) * 13, y, 24.5, 11.5); } c.fillStyle = '#c4bdaf'; c.fillRect(0, 0, w, 92); c.fillRect(0, 0, 92, h); c.fillStyle = 'rgba(80,70,55,.5)'; for (const v of [0, 91, 256, 384]) { c.fillRect(v ? 0 : 0, v > 91 ? 0 : v, v > 91 ? 0 : w, 2); c.fillRect(v, 0, 2, v > 91 ? 92 : h); c.fillRect(0, v, v > 91 ? 92 : w, 2); } speckle(c, w, h, 6000, ['rgba(60,30,20,.14)', 'rgba(255,240,220,.14)'], 2); }),
+    court: () => SC.canvasTexture(512, 512, (c, w, h) => { fill(c, w, h, '#8d6a5a'); const r = SC.rng(18); for (let y = 0, k = 0; y < h; y += 13, k++) for (let x = -26; x < w; x += 26) { const v = r() * 34 - 12; c.fillStyle = `rgb(${160 + v},${92 + v},${72 + v})`; c.fillRect(x + (k % 2) * 13, y, 24.5, 11.5); } c.fillStyle = '#c4bdaf'; c.fillRect(0, 0, w, 92); c.fillRect(0, 0, 92, h); c.fillStyle = 'rgba(80,70,55,.5)'; for (const v of [0, 91, 256, 384]) { c.fillRect(v ? 0 : 0, v > 91 ? 0 : v, v > 91 ? 0 : w, 2); c.fillRect(v, 0, 2, v > 91 ? 92 : h); c.fillRect(0, v, v > 91 ? 92 : w, 2); } speckle(c, w, h, 6000, ['rgba(60,30,20,.14)', 'rgba(255,240,220,.14)'], 2); }),
     // Lincoln paves its campus streets in concrete, so they read as warm grey, not black.
-    road: SC.canvasTexture(1024, 1024, (c, w, h) => { fill(c, w, h, '#ada69a'); blots(c, w, h, 120, ['rgba(136,128,117,.09)', 'rgba(198,191,179,.10)'], 90, 13); speckle(c, w, h, 34000, ['rgba(116,108,98,.28)', 'rgba(206,199,188,.28)', 'rgba(92,86,78,.18)'], 1.9); for (const p of [0, 512]) { c.fillStyle = 'rgba(84,77,67,.75)'; c.fillRect(0, p, w, 3); c.fillRect(p, 0, 3, h); } }),
-    tar: SC.canvasTexture(1024, 1024, (c, w, h) => { fill(c, w, h, '#666463'); blots(c, w, h, 80, ['rgba(86,84,82,.12)', 'rgba(126,122,117,.10)'], 90, 14); speckle(c, w, h, 52000, ['#5a5857', '#737170', '#807c78', '#4e4c4c', '#8c8780'], 2); }),
-    mulch: SC.canvasTexture(512, 512, (c, w, h) => { fill(c, w, h, '#4a3a2e'); strokes(c, w, h, 9000, ['#6a5442', '#57442f', '#7b6350', '#3c2e24', '#8a735d', '#61493a', '#4e3b2e'], 6, 22, 4, 17); }),
-    leaves: SC.canvasTexture(512, 512, (c, w, h) => { c.clearRect(0, 0, w, h); const r = SC.rng(12); for (let i = 0; i < 620; i++) { const a = r() * 6.28, d = Math.pow(r(), 0.7) * 250, v = 170 + r() * 85; c.fillStyle = `rgb(${v},${v},${v})`; c.save(); c.translate(256 + Math.cos(a) * d, 256 + Math.sin(a) * d); c.rotate(r() * 6.28); c.fillRect(-2.6, -1.8, 5.2, 3.6); c.restore(); } }, false),
-  });
+    road: () => SC.canvasTexture(1024, 1024, (c, w, h) => { fill(c, w, h, '#ada69a'); blots(c, w, h, 120, ['rgba(136,128,117,.09)', 'rgba(198,191,179,.10)'], 90, 13); speckle(c, w, h, 34000, ['rgba(116,108,98,.28)', 'rgba(206,199,188,.28)', 'rgba(92,86,78,.18)'], 1.9); for (const p of [0, 512]) { c.fillStyle = 'rgba(84,77,67,.75)'; c.fillRect(0, p, w, 3); c.fillRect(p, 0, 3, h); } }),
+    tar: () => SC.canvasTexture(1024, 1024, (c, w, h) => { fill(c, w, h, '#666463'); blots(c, w, h, 80, ['rgba(86,84,82,.12)', 'rgba(126,122,117,.10)'], 90, 14); speckle(c, w, h, 52000, ['#5a5857', '#737170', '#807c78', '#4e4c4c', '#8c8780'], 2); }),
+    mulch: () => SC.canvasTexture(512, 512, (c, w, h) => { fill(c, w, h, '#4a3a2e'); strokes(c, w, h, 9000, ['#6a5442', '#57442f', '#7b6350', '#3c2e24', '#8a735d', '#61493a', '#4e3b2e'], 6, 22, 4, 17); }),
+    leaves: () => SC.canvasTexture(512, 512, (c, w, h) => { c.clearRect(0, 0, w, h); const r = SC.rng(12); for (let i = 0; i < 620; i++) { const a = r() * 6.28, d = Math.pow(r(), 0.7) * 250, v = 170 + r() * 85; c.fillStyle = `rgb(${v},${v},${v})`; c.save(); c.translate(256 + Math.cos(a) * d, 256 + Math.sin(a) * d); c.rotate(r() * 6.28); c.fillRect(-2.6, -1.8, 5.2, 3.6); c.restore(); } }, false),
+  };
+  SC.groundTextures = () => { for (const k in PAINT) made[k] = made[k] || PAINT[k](); return made; };
+  SC.paintGround = async () => { for (const k in PAINT) { made[k] = made[k] || PAINT[k](); await SC.turn(); } };
 
   // Every kind of ground laid over the hills takes the same share of snow, or of rain.
   SC.snowed = { value: 0 }; SC.wetted = { value: 0 };
@@ -143,29 +145,42 @@
   };
 
   // Lays flat triangles over the hills: cuts them along the ground's own triangles, so they never sink or float.
-  function clip(poly, d) {
-    const out = []; let any = false, all = true; const ds = poly.map((v) => { const k = d(v); if (k < -1e-7) all = false; else if (k > 1e-7) any = true; return k; });
-    if (all) return poly; if (!any) return null;
-    poly.forEach((a, i) => { const j = (i + 1) % poly.length, b = poly[j], da = ds[i], db = ds[j]; if (da >= 0) out.push(a); if (da >= 0 !== db >= 0) { const t = da / (da - db); out.push(a.map((q, k) => q + (b[k] - q) * t)); } });
-    return out.length > 2 ? out : null;
+  // A shape is n corners in v, four numbers each: east, south and its place on the picture. Every campus lays hundreds of thousands, so nothing here makes a new list.
+  const shape = () => ({ n: 0, v: new Float64Array(64) }), CUTS = Array.from({ length: 6 }, shape), side = new Float64Array(16);
+  // Keeps the part of a that lies on one side of a line. way: 0 east of k, 1 west of k, 2 south of k, 3 north of k, 4 above the slanted line, 5 below it.
+  function clip(a, out, way, k, x0, y0) {
+    const n = a.n, v = a.v; let any = false, all = true;
+    for (let i = 0; i < n; i++) { const x = v[i * 4], z = v[i * 4 + 1], d = way === 0 ? x - x0 - k : way === 1 ? k - x + x0 : way === 2 ? z - y0 - k : way === 3 ? k - z + y0 : way === 4 ? k - x - z + x0 + y0 : -(k - x - z + x0 + y0); side[i] = d; if (d < -1e-7) all = false; else if (d > 1e-7) any = true; }
+    if (all) return a; if (!any) return null; let m = 0; const o = out.v;
+    for (let i = 0; i < n; i++) {
+      const j = i + 1 < n ? i + 1 : 0, da = side[i], db = side[j], p = i * 4, q = j * 4;
+      if (da >= 0) { o[m++] = v[p]; o[m++] = v[p + 1]; o[m++] = v[p + 2]; o[m++] = v[p + 3]; }
+      if (da >= 0 !== db >= 0) { const t = da / (da - db); for (let c = 0; c < 4; c++) o[m++] = v[p + c] + (v[q + c] - v[p + c]) * t; }
+    }
+    out.n = m / 4; return out.n > 2 ? out : null;
   }
   SC.drape = function (soup, land) {
     if (SC.laid) SC.laid.push(soup.p); // Paving built by the area files, for the map of what is paved.
-    const { nx, ny, step, x0, y0 } = land, P = [], N = [], U = [], C = [], cell = (v, n) => SC.clamp(Math.floor(v / step), 0, n - 2), memo = new Map();
-    // Corners are shared by many triangles, so remember their heights.
-    const spot = (x, z) => { const k = Math.round(x * 64) * 1e6 + Math.round(z * 64); let s = memo.get(k); if (!s) memo.set(k, s = [...land.normal(x, z), land.height(x, z)]); return s; };
-    const put = (v, r, g, b) => { const s = spot(v[0], v[1]); P.push(v[0], s[3], v[1]); N.push(s[0], s[1], s[2]); U.push(v[2], v[3]); C.push(r, g, b); }, add = (poly, col) => { for (let i = 1; i + 1 < poly.length; i++) { put(poly[0], ...col); put(poly[i], ...col); put(poly[i + 1], ...col); } };
-    for (let t = 0; t < soup.p.length; t += 9) {
-      const k = (t / 9) * 6, col = [soup.c[t], soup.c[t + 1], soup.c[t + 2]], tri = [0, 1, 2].map((i) => [soup.p[t + i * 3], soup.p[t + i * 3 + 2], soup.u[k + i * 2], soup.u[k + i * 2 + 1]]);
-      const x = tri.map((v) => v[0] - x0), z = tri.map((v) => v[1] - y0);
+    const { nx, ny, step, x0, y0 } = land, S = soup.p, Q = soup.u, K = soup.c, P = [], N = [], U = [], C = [], cell = (v, n) => { const i = Math.floor(v / step); return i < 0 ? 0 : i > n - 2 ? n - 2 : i; }, tri = shape(), v = tri.v, x = [0, 0, 0], z = [0, 0, 0]; let r = 0, g = 0, b = 0;
+    // Corners are shared by many triangles, so remember their heights: a table of places to within a couple of centimetres.
+    let size = 4096, count = 0, kx = new Int32Array(size), kz = new Int32Array(size), at = new Int32Array(size).fill(-1); const known = [];
+    const seat = (a, c) => { let h = Math.imul(a, 0x9e3779b1) ^ Math.imul(c, 0x5bd1e995); h = (h ^ (h >>> 15)) & (size - 1); while (at[h] >= 0 && (kx[h] !== a || kz[h] !== c)) h = (h + 1) & (size - 1); return h; };
+    const grow = () => { const ox = kx, oz = kz, was = at; size *= 2; kx = new Int32Array(size); kz = new Int32Array(size); at = new Int32Array(size).fill(-1); for (let i = 0; i < was.length; i++) if (was[i] >= 0) { const h = seat(ox[i], oz[i]); kx[h] = ox[i]; kz[h] = oz[i]; at[h] = was[i]; } };
+    const put = (v, o) => {
+      const px = v[o], pz = v[o + 1], a = Math.round(px * 64), c = Math.round(pz * 64); let h = seat(a, c), i = at[h];
+      if (i < 0) { if (count * 2 > size) { grow(); h = seat(a, c); } i = at[h] = count++ * 4; kx[h] = a; kz[h] = c; const n = land.normal(px, pz); known.push(n[0], n[1], n[2], land.height(px, pz)); }
+      P.push(px, known[i + 3], pz); N.push(known[i], known[i + 1], known[i + 2]); U.push(v[o + 2], v[o + 3]); C.push(r, g, b);
+    }, add = (a) => { for (let i = 1; i + 1 < a.n; i++) { put(a.v, 0); put(a.v, i * 4); put(a.v, i * 4 + 4); } };
+    for (let t = 0, k = 0; t < S.length; t += 9, k += 6) {
+      r = K[t]; g = K[t + 1]; b = K[t + 2]; tri.n = 3; for (let i = 0; i < 3; i++) { v[i * 4] = S[t + i * 3]; v[i * 4 + 1] = S[t + i * 3 + 2]; v[i * 4 + 2] = Q[k + i * 2]; v[i * 4 + 3] = Q[k + i * 2 + 1]; x[i] = v[i * 4] - x0; z[i] = v[i * 4 + 1] - y0; }
       // Most triangles lie inside one of the ground's own, and need no cutting.
-      { const i = cell(x[0], nx), j = cell(z[0], ny), e = 1e-7; let one = true, under = 0; for (let q = 0; q < 3; q++) { const u = x[q] - i * step, w = z[q] - j * step; if (u < -e || w < -e || (i < nx - 2 && u > step + e) || (j < ny - 2 && w > step + e)) { one = false; break; } if (u + w <= step + e) under++; if (u + w >= step - e) under += 10; } if (one && (under % 10 === 3 || under >= 30)) { add(tri, col); continue; } }
-      const i0 = cell(Math.min(...x), nx), i1 = cell(Math.max(...x), nx), j0 = cell(Math.min(...z), ny), j1 = cell(Math.max(...z), ny);
+      { const i = cell(x[0], nx), j = cell(z[0], ny), e = 1e-7; let one = true, under = 0; for (let q = 0; q < 3; q++) { const u = x[q] - i * step, w = z[q] - j * step; if (u < -e || w < -e || (i < nx - 2 && u > step + e) || (j < ny - 2 && w > step + e)) { one = false; break; } if (u + w <= step + e) under++; if (u + w >= step - e) under += 10; } if (one && (under % 10 === 3 || under >= 30)) { add(tri); continue; } }
+      const i0 = cell(Math.min(x[0], x[1], x[2]), nx), i1 = cell(Math.max(x[0], x[1], x[2]), nx), j0 = cell(Math.min(z[0], z[1], z[2]), ny), j1 = cell(Math.max(z[0], z[1], z[2]), ny);
       for (let i = i0; i <= i1; i++) {
-        let a = tri; if (i > i0) a = clip(a, (v) => v[0] - x0 - i * step); if (a && i < i1) a = clip(a, (v) => (i + 1) * step - v[0] + x0); if (!a) continue;
+        let a = tri; if (i > i0) a = clip(a, CUTS[0], 0, i * step, x0, y0); if (a && i < i1) a = clip(a, CUTS[1], 1, (i + 1) * step, x0, y0); if (!a) continue;
         for (let j = j0; j <= j1; j++) {
-          let b = a; if (j > j0) b = clip(b, (v) => v[1] - y0 - j * step); if (b && j < j1) b = clip(b, (v) => (j + 1) * step - v[1] + y0); if (!b) continue;
-          const diag = (v) => (i + j + 1) * step - v[0] - v[1] + x0 + y0, lo = clip(b, diag), hi = clip(b, (v) => -diag(v)); if (lo) add(lo, col); if (hi && hi !== lo) add(hi, col);
+          let q = a; if (j > j0) q = clip(q, CUTS[2], 2, j * step, x0, y0); if (q && j < j1) q = clip(q, CUTS[3], 3, (j + 1) * step, x0, y0); if (!q) continue;
+          const slant = (i + j + 1) * step, lo = clip(q, CUTS[4], 4, slant, x0, y0), hi = clip(q, CUTS[5], 5, slant, x0, y0); if (lo) add(lo); if (hi && hi !== lo) add(hi);
         }
       }
     }

@@ -1,6 +1,20 @@
 // The shape of the ground, from real survey heights on a 10 m grid. Everything that stands on campus asks this for its height.
 (function (SC) {
   'use strict';
+  // Chance that comes out the same every time, for the same seed.
+  SC.rng = (seed) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  SC.clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  // The box round some points: west, north, east, south.
+  SC.bounds = (ps) => {
+    const b = [1e9, 1e9, -1e9, -1e9];
+    for (const [x, y] of ps) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); }
+    return b;
+  };
   SC.makeLand = function (map) {
     const { nx, ny, step, v, x: x0, y: y0, far } = map.land, clamp = SC.clamp, x1 = x0 + (nx - 1) * step, y1 = y0 + (ny - 1) * step;
     const at = (i, j) => v[clamp(j, 0, ny - 1) * nx + clamp(i, 0, nx - 1)] / 100;

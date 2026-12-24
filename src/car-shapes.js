@@ -15,10 +15,13 @@
   // Collects triangles. Every corner has a place, a direction, a colour, what it is made of, which extra it belongs to and
   // which wheel it turns with (1 back, 2 front), and two spare numbers: a place on a lamp or plate, or the wheel's middle.
   class Shell {
-    constructor() { this.v = []; this.index = []; this.at = new Map(); this.tone = new Map(); }
+    constructor() { this.v = []; this.index = []; this.at = new Map(); this.next = []; this.keys = []; this.tone = new Map(); }
     corner(p, n, col, stuff, u = 0, w = 0, kit = 0, wheel = 0) {
       if (typeof col === 'string') { if (!this.tone.has(col)) { const c = SC.tint(col); this.tone.set(col, [c.r, c.g, c.b]); } col = this.tone.get(col); }
-      const q = [p[0], p[1], p[2], n[0], n[1], n[2], col[0], col[1], col[2], stuff, kit, wheel, u, w], k = q.map((v) => Math.round(v * 2000)).join(); let i = this.at.get(k); if (i === undefined) { i = this.v.length; this.v.push(q); this.at.set(k, i); } this.index.push(i);
+      // The same corner again? Compared in two-thousandths, through a number made from all fourteen.
+      const q = [p[0], p[1], p[2], n[0], n[1], n[2], col[0], col[1], col[2], stuff, kit, wheel, u, w], K = this.keys, from = this.v.length * 14; let h = 0; for (let j = 0; j < 14; j++) { const r = Math.round(q[j] * 2000) | 0; K[from + j] = r; h = Math.imul(h ^ r, 0x5bd1e995); h ^= h >>> 15; }
+      const first = this.at.get(h); let i = first === undefined ? -1 : first; while (i >= 0) { let j = 0; while (j < 14 && K[i * 14 + j] === K[from + j]) j++; if (j === 14) break; i = this.next[i]; }
+      if (i < 0) { i = this.v.length; this.v.push(q); this.next.push(first === undefined ? -1 : first); this.at.set(h, i); } this.index.push(i);
     }
     tri(a, b, c) { for (const q of [a, b, c]) this.corner(...q); }
     // A sheet of points g[row][column]. paint(row, column) gives [colour, stuff] or null for a hole. mirrored adds the other side.

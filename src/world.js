@@ -9,19 +9,7 @@
   SC.SURF = { GRASS, PATH, ROAD, STEPS, WATER, WALL, TURF };
   SC.PACE = PACE;
   SC.FOOT = 4.6; // walking a scooter, in a hurry
-  SC.rng = (seed) => () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  SC.clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   SC.angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-  SC.bounds = (ps) => {
-    const b = [1e9, 1e9, -1e9, -1e9];
-    for (const [x, y] of ps) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); }
-    return b;
-  };
 
   SC.makeWorld = function (map) {
     if (SC.easeCorners) SC.easeCorners(map);
@@ -149,7 +137,7 @@
           const t = SC.clamp(((o.x - s.a[0]) * dx + (o.y - s.a[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1);
           qx = s.a[0] + dx * t; qy = s.a[1] + dy * t;
         }
-        const ex = o.x - qx, ey = o.y - qy, d = Math.hypot(ex, ey);
+        const ex = o.x - qx, ey = o.y - qy; if (ex * ex + ey * ey > rr * rr * 1.001) continue; const d = Math.hypot(ex, ey);
         if (d >= rr || d < 1e-6) continue;
         if (way !== undefined && !s.a && s.r < 1.2) { rr = s.r + r * (0.62 + 0.38 * Math.abs(ex * wx + ey * wy) / d); if (d >= rr) continue; } else post = false;
         const nx = ex / d, ny = ey / d;
@@ -209,11 +197,13 @@
     const nw = Math.ceil(W / CELL), nh = Math.ceil(H / CELL), cost = new Uint8Array(nw * nh), rides = cost;
     // Where cars park, taken or not: the way there goes round, unless there is no other.
     const bays = new Uint8Array(nw * nh); for (const c of [...parked.cars, ...parked.stalls]) { const ux = Math.cos(c.dir), uy = Math.sin(c.dir); for (let j = Math.max(0, Math.floor((c.y - 5 - Y0) / CELL)); j <= Math.min(nh - 1, (c.y + 5 - Y0) / CELL); j++) for (let i = Math.max(0, Math.floor((c.x - 5 - X0) / CELL)); i <= Math.min(nw - 1, (c.x + 5 - X0) / CELL); i++) { const dx = X0 + (i + 0.5) * CELL - c.x, dy = Y0 + (j + 0.5) * CELL - c.y; if (Math.abs(dx * ux + dy * uy) < 3 && Math.abs(-dx * uy + dy * ux) < 1.9) bays[j * nw + i] = 1; } }
+    // Is anything solid within reach of here?
+    const tight = (x, y) => { for (const s of near(x, y)) { let qx = s.x, qy = s.y; const rr = REACH + (s.r || 0); if (s.a) { const dx = s.c[0] - s.a[0], dy = s.c[1] - s.a[1], t = SC.clamp(((x - s.a[0]) * dx + (y - s.a[1]) * dy) / (dx * dx + dy * dy || 1), 0, 1); qx = s.a[0] + dx * t; qy = s.a[1] + dy * t; } const ex = x - qx, ey = y - qy; if (ex * ex + ey * ey > rr * rr * 1.001) continue; const d = Math.hypot(ex, ey); if (d < rr && d >= 1e-6) return true; } return false; };
     const UNIT = CELL / PACE[PATH] / 10, mx = (i) => X0 + (i + 0.5) * CELL, my = (j) => Y0 + (j + 0.5) * CELL;
     for (let j = 0; j < nh; j++) for (let i = 0; i < nw; i++) {
       const p = { x: mx(i), y: my(j) }, s = surface(p.x, p.y);
       if (s === WALL || s === WATER || !inside(p.x, p.y)) continue;
-      if (collide(p, REACH)) continue;
+      if (tight(p.x, p.y)) continue;
       cost[j * nw + i] = Math.min(255, Math.round((10 * PACE[PATH]) / Math.min(PACE[s], zoneAt(p.x, p.y) ? SC.FOOT : 99)) * (bays[j * nw + i] ? 3 : 1));
     }
     // People on foot keep to the paths and cut across grass, but stay out of the streets.
