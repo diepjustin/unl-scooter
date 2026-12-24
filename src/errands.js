@@ -34,8 +34,7 @@
       reset(stamps) { const real = new Set(halls.map((h) => h.n)); g.stamps = new Set([...(stamps || [])].filter((n) => real.has(n))); g.errand = null; g.offers = []; last = ''; lately = []; wait = 1; rode = 0; was = null; },
       // Teleporting drops what you were carrying, and does not count as riding up to a hall.
       warped() { if (g.errand) end(g.errand, 'dropped'); g.offers = []; wait = 1; rode = 0; was = null; },
-      // While you are talking to somebody you hit, whoever is waiting for you goes on waiting.
-      wait(dt) { const e = g.errand; if (e && (e.left -= dt) <= 0) end(e, 'expired'); },
+      // This stops while you are talking to somebody you hit, and the clock with it.
       step(dt) {
         if (was) rode += Math.min(2, far(was, me)); was = { x: me.x, y: me.y };
         if (rode > 30 && me.down <= 0) { const h = halls.find((q) => !g.stamps.has(q.n) && far(q, me) < STAMP_AT); if (h) stamp(h); }

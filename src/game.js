@@ -144,17 +144,17 @@
       g.rang = g.time; traffic.bell(me); emit('bell');
     };
 
-    // You hit someone. The clock does not stop while you decide what to do.
+    // You hit someone. On the way to class the clock does not stop while you decide what to do. In Free Roam it does.
     function strike(p, speed, dx, dy, d) {
       p.down = 30; p.calm = 30; p.hopX = (dx / d) * speed * 0.55; p.hopY = (dy / d) * speed * 0.55;
       me.v = me.vx = me.vy = 0; g.shake = 0.8;
       const free = g.style === 'roam'; let c = p.id ? null : SC.nextPerson(g.hits, rand, g, p); // you have already met anyone with a name
       // Free Roam goes on for as long as you like. Once you have met everyone, those you hit longest ago can turn up again.
       if (!c && !p.id && free) c = SC.nextPerson(g.hits.slice(-6), rand, g, p);
-      emit('hit'); if (free) g.bump('ped');
+      emit('hit'); const cost = free ? g.bump('ped') : 0;
       if (!c) { p.down = 2; me.wobble = 1; return; }
       p.id = c.id; // a name for them, and nothing about how they look
-      g.scene = { type: 'hit', cast: c, ped: p, place: place(me.x, me.y), phase: 'choose', t: 0 };
+      g.scene = { type: 'hit', cast: c, ped: p, place: place(me.x, me.y), phase: 'choose', t: 0, cost };
     }
     // Someone on wheels hit you.
     function struck(r) {
@@ -166,13 +166,13 @@
     }
     const roam = SC.makeRoam(g, { map, world, traffic, me, rand, emit, put, place });
     const walker = SC.makeFoot(g, { world, traffic, me, rand, emit, trail, tumble, struck });
-    g.choices = () => (g.style === 'foot' ? SC.FOOT_CHOICES : SC.CHOICES);
+    g.choices = () => (g.style === 'foot' ? SC.FOOT_CHOICES : g.style === 'roam' ? roam.choices(g.scene?.cost) : SC.CHOICES);
     g.choose = function (how) {
       const s = g.scene, c = g.choices().find((q) => q.how === how);
       if (!s || s.phase !== 'choose' || !c) return;
       g.hits.push({ id: s.cast.id, name: s.cast.name, day: g.day, leg: g.leg, how, place: s.place });
       s.phase = how; s.t = c.secs; if (s.type === 'hit') s.ped.down = how === 'help' ? c.secs - 2 : 6;
-      emit('choice', { how }); if (!c.secs) endScene();
+      emit('choice', { how }); if (c.back) roam.amends(how, c.back); if (!c.secs) endScene();
     };
     // Two people who are talking turn to face each other, within about half a second of getting up. Before you go on, you turn back the way you were heading.
     const face = (o, to, dt) => { const a = SC.angle(to - o.dir); o.dir = SC.angle(o.dir + SC.clamp(a * Math.min(1, dt * 9), -7 * dt, 7 * dt)); };

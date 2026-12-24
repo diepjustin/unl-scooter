@@ -60,7 +60,7 @@
       wall(p, h, thick, col, { cap, y0 = -0.4 } = {}) { for (let i = 1; i < p.length; i++) { const [a, b] = [p[i - 1], p[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, d = Math.atan2(b[1] - a[1], b[0] - a[0]); k.add([[k.box(L + thick * 0.5, h - y0, thick), col, SC.at(0, (h + y0) / 2, 0)], ...(cap ? [[k.box(L + thick * 0.7, 0.12, thick + 0.12), cap, SC.at(0, h + 0.05, 0)]] : [])], x, y, d); } },
     };
     for (const a of SC.AREAS) if (a.map === map.id && a.build) { a.build(k); if (SC.lite) await SC.breath(); }
-    for (const pile of chunks.values()) { const g = pile.shape(); g.setAttribute('uv', new G.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); const m = new G.Mesh(g, mat); m.castShadow = m.receiveShadow = true; scene.add(m); }
+    for (const pile of chunks.values()) { const g = pile.shape(); g.loose = true; g.setAttribute('uv', new G.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); const m = new G.Mesh(g, mat); m.castShadow = m.receiveShadow = true; scene.add(m); }
   };
 
   // Centennial Mall south of Q Street: the clay paver square, its stone seats, and the long view to the Capitol.

@@ -60,7 +60,7 @@
     view.gl.setPixelRatio(r); view.gl.setSize(w, h, false); if (SC.leafWide) SC.leafWide.value = w * r; SC.skyLight.lens.value.set(w * r, h * r, 0.25, 0.012);
   }
   // The world, with the shake you asked for.
-  function draw(dt) { const k = g.shake; g.shake = k * set.shake; sharpen(); view.draw(g, dt); g.shake = k; }
+  function draw(dt, real = dt) { const k = g.shake; g.shake = k * set.shake; sharpen(); view.draw(g, dt, real); g.shake = k; }
 
   // ---------- sound ----------
   // All of it is made in sound.js. wake has to be called from a click or a key.
@@ -311,7 +311,7 @@
   on('mute', () => { snd.setOn(!snd.on); $('mute').textContent = `Sound: ${snd.on ? 'on' : 'off'}`; });
 
   const points = (n) => `${n < 0 ? '' : '+'}${num(n)}`;
-  const SAYS = { pass: (e) => `${points(e.points)} ${e.who === 'car' ? 'Past a moving car' : e.razor ? 'Razor thin' : 'Close call'}${e.times > 1 ? `, ×${e.times}` : ''}`, bump: (e) => `${points(e.points)} ${{ ped: 'You hit someone', rider: 'You hit another rider', car: 'Hit by a car' }[e.who]}`, swap: (e) => SC.RIDES[e.kind].name, errand: (e) => `${e.load} to ${e.name}. You have ${e.secs} seconds.`, delivered: (e) => `${'★'.repeat(e.stars)}${'☆'.repeat(3 - e.stars)} Delivered, ${points(e.points)}${e.careful ? '. Nobody hurt.' : ''}`, expired: () => 'Too late. They found someone else.', dropped: () => 'You left your errand behind.', stamp: (e) => (e.have === e.of ? `Every hall on ${map.name} stamped!` : `${e.name} stamped, ${e.have} of ${e.of}`), warp: (e) => e.name[0].toUpperCase() + e.name.slice(1), dodged: () => (g.battery < 100 ? 'Dodged. Sprint +18' : 'Dodged'), whoosh: (e) => `Too close! That ${SC.WHEELS[e.kind].name} owed you three feet.`, theirs: (e) => (e.kind === 'skates' ? '“On your left!”' : ''), close: () => SC.bark(g, 'close'), room: () => { const t = SC.bark(g, 'room'); return g.battery < 100 ? `${t}${/[”.]$/.test(t) ? '' : '.'} Boost +10` : t; }, bell: () => { const n = g.traffic.peds.filter((p) => p.heard > 2.3).length; return n ? `${some(n, 'person', 'people')} heard you` : ''; }, hurry: () => 'Ten seconds left', zone: () => 'Riding here goes in your week report', stopped: () => 'Campus staff: “Off the scooter, please. Walk it from here.”', late: () => 'You are late. You can still get in for 25 seconds.', brush: () => SC.bark(g, 'brush'), crash: (e) => ({ car: 'Hit by a car', wall: 'Wipeout', rider: `A ${(SC.WHEELS[e.kind] || SC.WHEELS.scooter).name} hit you. You both went down.`, riders: `You ran into a ${(SC.WHEELS[e.kind] || SC.WHEELS.scooter).name}` })[e.why] };
+  const SAYS = { pass: (e) => `${points(e.points)} ${e.who === 'car' ? 'Past a moving car' : e.razor ? 'Razor thin' : 'Close call'}${e.times > 1 ? `, ×${e.times}` : ''}`, bump: (e) => `${points(e.points)} ${{ ped: 'You hit someone', rider: 'You hit another rider', car: 'Hit by a car' }[e.who]}`, amends: (e) => `${points(e.points)} ${e.how === 'help' ? 'You stayed and helped' : 'You said sorry'}`, swap: (e) => SC.RIDES[e.kind].name, errand: (e) => `${e.load} to ${e.name}. You have ${e.secs} seconds.`, delivered: (e) => `${'★'.repeat(e.stars)}${'☆'.repeat(3 - e.stars)} Delivered, ${points(e.points)}${e.careful ? '. Nobody hurt.' : ''}`, expired: () => 'Too late. They found someone else.', dropped: () => 'You left your errand behind.', stamp: (e) => (e.have === e.of ? `Every hall on ${map.name} stamped!` : `${e.name} stamped, ${e.have} of ${e.of}`), warp: (e) => e.name[0].toUpperCase() + e.name.slice(1), dodged: () => (g.battery < 100 ? 'Dodged. Sprint +18' : 'Dodged'), whoosh: (e) => `Too close! That ${SC.WHEELS[e.kind].name} owed you three feet.`, theirs: (e) => (e.kind === 'skates' ? '“On your left!”' : ''), close: () => SC.bark(g, 'close'), room: () => { const t = SC.bark(g, 'room'); return g.battery < 100 ? `${t}${/[”.]$/.test(t) ? '' : '.'} Boost +10` : t; }, bell: () => { const n = g.traffic.peds.filter((p) => p.heard > 2.3).length; return n ? `${some(n, 'person', 'people')} heard you` : ''; }, hurry: () => 'Ten seconds left', zone: () => 'Riding here goes in your week report', stopped: () => 'Campus staff: “Off the scooter, please. Walk it from here.”', late: () => 'You are late. You can still get in for 25 seconds.', brush: () => SC.bark(g, 'brush'), crash: (e) => ({ car: 'Hit by a car', wall: 'Wipeout', rider: `A ${(SC.WHEELS[e.kind] || SC.WHEELS.scooter).name} hit you. You both went down.`, riders: `You ran into a ${(SC.WHEELS[e.kind] || SC.WHEELS.scooter).name}` })[e.why] };
   // Seconds a message stays up, where it is not the usual, and how much it matters.
   const HOLDS = { stopped: 5, errand: 3.5, delivered: 2.6, stamp: 2.6, late: 3.5, zone: 3, hurry: 2.4, bell: 1.2 }, RANK = { bell: 0, theirs: 0, warp: 0, hurry: 2, zone: 2, crash: 2, delivered: 2, expired: 2, errand: 2, late: 3, stopped: 3 };
   function react() {
@@ -395,20 +395,22 @@
   // The title screen needs a living campus behind it.
   function idle() { const [x, y] = map.view; Object.assign(g.me, { x, y: y + 14, v: 0 }); Object.assign(g.traffic, { wantPeds: 90, wantCars: 6, wantRiders: 6, pedPace: 1, every: false }); g.traffic.reset(g.me); view.cut(); }
 
-  const STEP = 1 / 60; let last = 0, acc = 0;
+  // Each picture moves the game on by an even share of the time that has passed. Whole steps of a sixtieth would give one picture no step
+  // and the next one two, which looks like stumbling. owed: time that has passed but has not been played yet, even: how long a picture has been taking of late.
+  const STEP = 1 / 60; let last = 0, owed = 0, even = STEP;
   function frame(now) {
     if (busy) { last = now; requestAnimationFrame(frame); return; }
-    const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
+    const real = Math.min(0.1, (now - last) / 1000 || 0); last = now; even += (real - even) * 0.2; owed = Math.min(0.1, owed + real); const dt = Math.max(0, even + (owed - even) * 0.15); owed -= dt;
     if (!paused) {
-      const inp = input(dt), hold = choosing(); acc = hold ? 0 : Math.min(acc + dt, 0.1);
+      const inp = input(dt), hold = choosing(), n = hold ? 0 : Math.max(1, Math.ceil(dt / STEP - 0.4));
       if (g.mode !== 'ride') inp.steer = inp.gas = 0;
-      while (acc >= STEP) { g.step(STEP, inp); acc -= STEP; }
+      for (let i = 0; i < n; i++) g.step(dt / n, inp);
       react();
     }
     if (g.mode === 'ride') { hud(paused ? 0 : dt); if (mapOpen) paint(); else if (!g.scene) SC.drawMini($('mini').firstElementChild, map, g.me, g.dest(), g.style === 'roam' ? g.offers : [], g.dest() ? g.path : []); }
     if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on');
     snd.step(g, dt || STEP, paused);
-    draw(dt || STEP); if (snap) photo(); requestAnimationFrame(frame);
+    draw(dt || STEP, real || STEP); if (snap) photo(); requestAnimationFrame(frame);
   }
 
   // Weeks saved before East Campus existed have no campus, and were all on City.

@@ -6,7 +6,8 @@
   // Left alone: anything see-through that is not laid flat on the ground, hidden, named, with parts of its own, or marked userData.moves.
   const FULL = 6000, SMALL = 90; // Triangles that make a patch worth cutting in two, and how many metres across it must be.
   async function join(scene, rest) {
-    const T = THREE, sets = new Map(), N = new T.Matrix3(), shared = new Map(); scene.updateMatrixWorld(true);
+    const T = THREE, sets = new Map(), N = new T.Matrix3(), shared = new Map(), uses = new Map(), arrays = (o) => Object.values(o.geometry.attributes).map((a) => a.array); scene.updateMatrixWorld(true);
+    scene.traverse((o) => { if (o.geometry) for (const a of arrays(o)) if (a) uses.set(a.buffer, (uses.get(a.buffer) || 0) + 1); });
     // Plain coloured materials that differ only in colour become one, with the colour kept at each corner.
     const same = (m) => {
       if ((m.type !== 'MeshLambertMaterial' && m.type !== 'MeshPhongMaterial') || m.map || m.emissiveMap || m.bumpMap || m.alphaMap || m.transparent || m.stencilWrite || Object.keys(m.userData).length || Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile') || m.emissive.getHex()) return m;
@@ -29,7 +30,7 @@
         const long = Math.max(x1 - x0, z1 - z0); if (to - from < FULL || long < SMALL) return weld(scene, list, mat, kinds, tint, a, N, who, tri, order, from, to);
         const by = x1 - x0 > z1 - z0 ? mx : mz, mid = (by === mx ? x0 + x1 : z0 + z1) / 2, left = [], right = []; for (let i = from; i < to; i++) (by[order[i]] < mid ? left : right).push(order[i]); order.set(left, from); order.set(right, from + left.length); cut(from, from + left.length); cut(from + left.length, to);
       };
-      if (n) cut(0, n); for (const o of list) o.parent.remove(o); list.length = 0; if (n > 60000) await rest();
+      if (n) cut(0, n); SC.free(who, tri, mx, mz, order); for (const o of list) { o.parent.remove(o); if (o.geometry.loose) SC.free(...arrays(o).filter((a) => uses.get(a.buffer) === 1)); } list.length = 0; if (n > 60000) await rest();
     }
     // What is left standing still need not have its place worked out again every frame.
     scene.traverse((o) => { if (o.isMesh && !o.material.transparent && !o.material.isShaderMaterial && !o.name && !Object.keys(o.userData).length) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
@@ -52,6 +53,7 @@
     }
     const { used, index } = SC.corners(v, count, wide, SC.stepsOf(kinds)), g = new T.BufferGeometry(); w = 0;
     for (const [k, s, Kind, norm] of kinds) { const out = new Kind(used * s); for (let i = 0; i < used; i++) for (let j = 0; j < s; j++) out[i * s + j] = v[i * wide + w + j]; g.setAttribute(k, new T.BufferAttribute(out, s, norm)); w += s; }
+    SC.free(v);
     // Sight lines need only the places of the corners. On a phone the rest is let go once the graphics chip has it.
     if (SC.lite) for (const k in g.attributes) if (k !== 'position') g.attributes[k].onUpload(function () { this.array = null; });
     g.setIndex(index); const m = new T.Mesh(g, mat); Object.assign(m, { renderOrder: a.renderOrder, castShadow: a.castShadow, receiveShadow: a.receiveShadow }); m.layers.mask = a.layers.mask; scene.add(m);
@@ -84,9 +86,11 @@
     };
   }
   // The fixed pieces that could be hidden, each with the box it fills. Those out of sight are left out of the picture, but still throw their shadows.
-  function makeHiding(scene, gl, cover, trees, fine) {
+  function makeHiding(scene, gl, cover, trees, fine, rise) {
     const T = THREE, list = [], out = [], box = new T.Box3(), look = new T.Vector3(), still = () => {}, old = gl.shadowMap.render; scene.updateMatrixWorld(true);
-    scene.traverse((o) => { if (!o.isMesh || !o.frustumCulled || o.isSkinnedMesh || o.matrixAutoUpdate && (o.name || Object.keys(o.userData).length)) return; const g = o.geometry; if (o.isInstancedMesh) { if (!g.boundingSphere) return; g.boundingSphere.getBoundingBox(box); } else { if (!g.boundingBox) g.computeBoundingBox(); box.copy(g.boundingBox).applyMatrix4(o.matrixWorld); } if (box.isEmpty() || box.max.x - box.min.x > 400) return; list.push({ o, a: box.min.x, b: box.max.x, c: box.min.z, d: box.max.z, top: box.max.y, far: o.material.userData && o.material.userData.far || 1e9 }); if (!o.matrixAutoUpdate && !o.children.length) o.updateMatrixWorld = still; });
+    // reach: on a phone, how far off a piece is still drawn. What lies flat on the ground goes first, then the rest by how high it stands. The walls of buildings always stay, or their roofs would hang in the air.
+    const WALLS = -50; // their place in the drawing order, set in src/scene.js
+    scene.traverse((o) => { if (!o.isMesh || !o.frustumCulled || o.isSkinnedMesh || o.matrixAutoUpdate && (o.name || Object.keys(o.userData).length)) return; const g = o.geometry; if (o.isInstancedMesh) { if (!g.boundingSphere) return; g.boundingSphere.getBoundingBox(box); } else { if (!g.boundingBox) g.computeBoundingBox(); box.copy(g.boundingBox).applyMatrix4(o.matrixWorld); } if (box.isEmpty() || box.max.x - box.min.x > 400) return; list.push({ o, a: box.min.x, b: box.max.x, c: box.min.z, d: box.max.z, top: box.max.y, far: o.material.userData && o.material.userData.far || 1e9, reach: !SC.lite || o.renderOrder === WALLS ? 1e9 : o.renderOrder < 0 ? 140 : Math.max(110, (box.max.y - rise((box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2)) * 40) }); if (!o.matrixAutoUpdate && !o.children.length) o.updateMatrixWorld = still; });
     // Pieces out of view are drawn a few at a time until all have been. The very first picture, made behind the loading sign, takes one for each shader. After that comes one for each material, then the rest.
     // The graphics chip then has its pictures and shaders ready, and nothing stalls when they come round a corner.
     const seen = new Set(), once = (k) => !seen.has(k) && !!seen.add(k), kind = (o, m = o.material) => [m.type, m.customProgramCacheKey(), !!m.map, m.side, m.vertexColors, m.alphaTest, m.flatShading, m.fog, o.isInstancedMesh, !!o.instanceColor, o.receiveShadow].join(), rank = new Map(list.map(({ o }) => [o, once(kind(o)) ? 2 : once(o.material) ? 1 : 0])), rest = [...rank.keys()].sort((a, b) => rank.get(a) - rank.get(b)), warm = []; let first = true;
@@ -94,12 +98,12 @@
     // Only trees whose shade can reach the close map are drawn into it.
     gl.shadowMap.render = function (lights, ...a) { show(); const some = lights.filter((l) => l === fine); if (!some.length || !fine.shadow.needsUpdate) return old.call(this, lights, ...a); trees.few(true); old.call(this, some, ...a); trees.few(false); old.call(this, lights.filter((l) => l !== fine), ...a); };
     // Small things far off, and whatever is behind the eye or behind a building, are left out. busy: the rider is moving, so take on less. near: how much of the usual distance small things are drawn to.
-    return (cam, busy, near = 1) => {
+    return (cam, busy, near = 1, high = 1) => {
       for (const o of warm) o.frustumCulled = true; warm.length = 0; for (let i = SC.roomy() ? (busy ? 1 : 5) : 0; rest.length && (i > 0 || (first && rank.get(rest[rest.length - 1]) === 2)); i--) { const o = rest.pop(); o.frustumCulled = false; warm.push(o); if (rank.get(o)) i--; } first = false; // A new material brings new pictures, so it counts twice.
       cam.getWorldDirection(look); const { x, y, z } = cam.position, lx = look.x, lz = look.z, flat = Math.abs(look.y) < 0.5;
       for (const q of list) {
         if (flat && ((lx > 0 ? q.b : q.a) - x) * lx + ((lz > 0 ? q.d : q.c) - z) * lz < -12) continue;
-        const dx = Math.max(q.a - x, 0, x - q.b), dz = Math.max(q.c - z, 0, z - q.d); if ((dx * dx + dz * dz > q.far * q.far * near * near || cover.hides(q.a, q.b, q.c, q.d, q.top)) && q.o.frustumCulled) { q.o.layers.disable(0); out.push(q.o); }
+        const dx = Math.max(q.a - x, 0, x - q.b), dz = Math.max(q.c - z, 0, z - q.d); const far = Math.min(q.far * near, q.reach * high); if ((dx * dx + dz * dz > far * far || cover.hides(q.a, q.b, q.c, q.d, q.top)) && q.o.frustumCulled) { q.o.layers.disable(0); out.push(q.o); }
       }
       return out.length;
     };
@@ -148,7 +152,7 @@
   SC.makeView = async function (canvas, map, world) {
     const T = THREE, gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     gl.outputEncoding = T.sRGBEncoding; SC.filmCurve(gl.capabilities.isWebGL2); gl.toneMapping = T.CustomToneMapping; gl.toneMappingExposure = 0.74; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap;
-    const scene = new T.Scene(), cam = new T.PerspectiveCamera(62, 1, 0.2, 2600), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    SC.chip = gl; const scene = new T.Scene(), cam = new T.PerspectiveCamera(62, 1, 0.2, 2600), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const fill = new T.HemisphereLight(0xffffff, 0x8a7f63, 0.6), sun = new T.DirectionalLight(0xffffff, 1);
     sun.castShadow = true;
     scene.add(fill, sun, sun.target); scene.fog = new T.Fog(0xffffff, 60, 400);
@@ -167,7 +171,7 @@
       for (const p of gl.info.programs) { if (known.has(p)) continue; known.add(p); const none = p.getUniforms(), List = none.constructor; p.getUniforms = () => { if (handing) return none; const list = new List(ctx, p.program); p.getUniforms = () => list; return list; }; }
       scene.traverse((o) => { for (const m of [].concat(o.material || [])) gl.properties.get(m).currentProgram = undefined; });
     };
-    const rise = world.land.height, rest = () => SC.lite && SC.breath(), land = await SC.buildScene(map, scene, world), _0 = ready(), _3 = await rest(), trees = SC.buildTrees(world, scene), _ = SC.buildFurniture(world, scene), _1 = ready(), jets = SC.buildLandmarks(map, scene, world.land), _4 = await rest(), _2 = await join(scene, rest), _5 = await rest(), fixed = scene.children.length, people = SC.makePeople(scene, world.land), patches = SC.makePatches(scene, world.land), movers = scene.children.slice(fixed), cover = makeCover(SC.hides || []), hide = makeHiding(scene, gl, cover, trees, close); SC.hidden = (cam, ...box) => cover.at(cam.position) && cover.hides(...box);
+    const rise = world.land.height, rest = () => SC.lite && SC.breath(), land = await SC.buildScene(map, scene, world), _0 = ready(), _3 = await rest(), trees = SC.buildTrees(world, scene), _ = SC.buildFurniture(world, scene), _1 = ready(), jets = SC.buildLandmarks(map, scene, world.land), _4 = await rest(), _2 = await join(scene, rest), _5 = await rest(), _6 = SC.lite && SC.sendOff(), fixed = scene.children.length, people = SC.makePeople(scene, world.land), patches = SC.makePatches(scene, world.land), movers = scene.children.slice(fixed), cover = makeCover(SC.hides || []), hide = makeHiding(scene, gl, cover, trees, close, rise); SC.hidden = (cam, ...box) => cover.at(cam.position) && cover.hides(...box);
 
     // A soft column of light over the door you need.
     const beamTex = SC.canvasTexture(4, 128, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,.85)'); c.fillStyle = g; c.fillRect(0, 0, w, h); }, false);
@@ -262,13 +266,14 @@
     const best = Math.min(devicePixelRatio || 1, 1.5); let ratio = best, w = 0, h = 0, plain = false;
     // Keeps the picture steady on a slower machine. Two things can be given up a little at a time: work for the processor (0 to 3) and for the graphics chip (0 to 8).
     // Whichever is holding things up goes first, and a blurred picture is no help to a slow processor. When all has run well for a while, one step is taken back; if that proves too much, the next try waits longer.
-    const pace = { work: 0, chip: 0, frames: 0, late: 0, busy: 0, good: 0, wait: 4, tried: 99, age: 0 }, CHIP = 6;
+    // Phones begin part way down, and work their way up if they can.
+    const pace = { work: +SC.lite, chip: SC.lite ? 2 : 0, frames: 0, late: 0, busy: 0, good: 0, wait: 4, tried: 99, age: 0 }, CHIP = 6;
     function steady(dt, busy) {
       const p = pace; if (dt > 0.3) return; p.frames++; p.tried += dt; p.age += dt; p.busy += (busy - p.busy) * 0.05; if (dt > 0.0225) p.late++; if (p.frames < 30) return;
-      const late = p.late / p.frames, own = w && Math.abs(gl.getPixelRatio() - ratio) < 0.01; p.frames = p.late = 0; if (p.age < 1.5) return; // The first moments of a scene say little.
+      const late = p.late / p.frames, much = late > 0.75 ? 2 : 1, own = w && Math.abs(gl.getPixelRatio() - ratio) < 0.01; p.frames = p.late = 0; if (p.age < 1.5) return; // The first moments of a scene say little.
       if (late > 0.3) {
         p.good = 0; if (p.tried < 8) p.wait = Math.min(120, p.wait * 2); p.tried = 99;
-        const cpu = p.busy > 11; if ((cpu || p.chip >= CHIP + 2) && p.work < 3) p.work++; else if (p.chip < (cpu ? 2 : CHIP + 2)) p.chip += !own && p.chip < CHIP ? CHIP + 1 - p.chip : 1; else if (p.work < 3) p.work++;
+        const cpu = p.busy > 11; if ((cpu || p.chip >= CHIP + 2) && p.work < 3) p.work++; else if (p.chip < (cpu ? 2 : CHIP + 2)) p.chip = Math.min(CHIP + 2, p.chip + (!own && p.chip < CHIP ? CHIP + 1 - p.chip : much)); else if (p.work < 3) p.work++;
       } else if (late < 0.07) { p.good += 0.5; if (p.good >= p.wait && (p.chip || (p.work && p.busy < 9))) { p.good = 0; p.tried = 0; if (p.chip && (!p.work || p.busy > 6)) p.chip--; else p.work--; } } else p.good = Math.max(0, p.good - 1);
     }
     // Puts the steps into effect, before a picture is begun. Sharpness goes in small steps; shade fades over a second.
@@ -291,7 +296,8 @@
         scene.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [], o.customDepthMaterial || [])) free(m); if (o.shadow && o.shadow.map) o.shadow.map.dispose(); });
         SC.hidden = null; gl.renderLists.dispose(); above.dispose(); gl.dispose(); gl.forceContextLoss();
       },
-      draw(g, dt) {
+      // dt: how much the game moved on by, real: how long the last picture took.
+      draw(g, dt, real = dt) {
         const began = performance.now(); settle(dt); if (snap) pace.age = 0;
         SC.tidy(); setSky(SC.skyNow(g)); camera(g, dt); people(g); patches.draw(g);
         const on = g.mode !== 'title' && g.mode !== 'report', d = on && g.dest(); beam.visible = ring.visible = !!d;
@@ -299,10 +305,10 @@
         posts.forEach(([b, o], i) => { const p = on && g.style === 'roam' && !g.errand && g.offers[i]; b.visible = o.visible = !!p; if (!p) return; const y = rise(p.x, p.y); b.position.set(p.x, y, p.y); o.position.set(p.x, y + 0.04, p.y); b.material.opacity = SC.clamp((Math.hypot(p.x - g.me.x, p.y - g.me.y) - 4) / 60, 0.1, 0.45); });
         cam.getWorldDirection(ahead); const c0 = g.mode === 'title' ? { x: aim.x, y: aim.z } : g.me, hx = c0.x + ahead.x * reach * 0.45, hz = c0.y + ahead.z * reach * 0.45, jump = Math.hypot(hx - lastX, hz - lastZ) > 9; tick++;
         // Close shadows are redrawn every frame. The wide map takes turns with the map of heights, so no frame pays for all three.
-        const { x: nearby, y: shady } = SC.skyLight.ease.value, few = pace.work ? 2 : 1, lift = shady > 0 && !above.near(c0.x, c0.y);
+        const { x: nearby, y: shady } = SC.skyLight.ease.value, few = pace.work || SC.lite ? 2 : 1, lift = shady > 0 && !above.near(c0.x, c0.y);
         if (shady > 0) { if (nearby > 0 && (jump || tick % few === 0)) aimSun(close, c0.x + ahead.x * NEAR * 0.6, c0.y + ahead.z * NEAR * 0.6, NEAR, fine); if (jump || (!lift && tick % (4 * few) === few - 1)) { lastX = hx; lastZ = hz; aimSun(sun, hx, hz, reach, texels); } }
         dome.position.copy(cam.position);
-        SC.skyLight.drift.value = calm ? 0 : g.time * 0.002; weather(calm ? 0 : g.time, sky); jets(g.time, sky !== 'snow'); SC.skyLight.haze.value.z = calm ? 0 : tick % 61; cover.aim(cam.position); trees.near(cam, calm ? 0 : g.time, cover, pace.work > 1 ? 0.7 : 1); if (lift) above.draw(c0.x, rise(c0.x, c0.y), c0.y); hide(cam, g.mode !== 'title' && g.me.v > 1, pace.work > 1 ? 0.6 : 1); gl.render(scene, cam); steady(dt, performance.now() - began);
+        SC.skyLight.drift.value = calm ? 0 : g.time * 0.002; weather(calm ? 0 : g.time, sky); jets(g.time, sky !== 'snow'); SC.skyLight.haze.value.z = calm ? 0 : tick % 61; cover.aim(cam.position); trees.near(cam, calm ? 0 : g.time, cover, pace.work > 1 ? 0.7 : 1); if (lift) above.draw(c0.x, rise(c0.x, c0.y), c0.y); hide(cam, g.mode !== 'title' && g.me.v > 1, pace.work > 1 ? 0.6 : 1, g.mode === 'title' ? 2.5 : 1); gl.render(scene, cam); steady(real, performance.now() - began);
       },
     };
   };

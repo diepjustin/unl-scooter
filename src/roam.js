@@ -1,4 +1,5 @@
 // Free Roam: no class and no clock. Pass close to people for points, and lose points for hitting them. Whoever you hit has something to say about it.
+// Say sorry and you get some of those points back. Stay and help and you get more.
 (function (SC) {
   'use strict';
   const CLOSE = 0.914 + 0.5, RAZOR = 1.08, HOLD = 6, MOST = 5, FAST = 7, AGAIN = 45; // FAST: how quickly you must be passing them, in metres a second. AGAIN: seconds before the same one counts again
@@ -15,6 +16,8 @@
   for (const k of Object.keys(SC.OPEN)) SC.OPEN[k].sky = k;
   // What each near miss is worth, and the least each hit costs. A hit always costs more than your best near miss of the ride has paid.
   const PASS = { ped: [50, 100], rider: [75, 125], car: [100, 100] }, COST = { ped: 300, rider: 200, car: 150 };
+  // How much of what a hit cost you comes back. Never all of it, or hitting people would be free.
+  const BACK = { sorry: 1 / 3, help: 2 / 3 };
 
   SC.makeRoam = function (g, { map, world, traffic, me, rand, emit, put, place }) {
     const errands = SC.makeErrands(g, { map, world, me, rand, emit }); g.offers = []; g.errand = null; g.stamps = new Set();
@@ -72,7 +75,13 @@
       const times = Math.min(MOST, R.chain), points = Math.round((PASS[who][razor ? 1 : 0] * times * SC.RIDES[g.kind].pays) / 5) * 5;
       R.score += points; R.top = Math.max(R.top, points); g.battery = Math.min(100, g.battery + 15); emit('pass', { who, razor, points, times });
     };
-    g.bump = function (who) { const R = g.roam, cost = Math.max(COST[who], Math.ceil((R.top * 1.2) / 10) * 10); R.score -= cost; R.hits++; R.chain = 0; R.hold = 0; emit('bump', { who, points: -cost }); };
-    return { CLOSE, step(dt) { const R = g.roam; if (g.scene) { errands.wait(dt); return; } R.secs += dt; R.far += Math.abs(me.v) * dt; if (R.hold > 0 && (R.hold -= dt) <= 0) R.chain = 0; errands.step(dt); } };
+    g.bump = function (who) { const R = g.roam, cost = Math.max(COST[who], Math.ceil((R.top * 1.2) / 10) * 10); R.score -= cost; R.hits++; R.chain = 0; R.hold = 0; emit('bump', { who, points: -cost }); return cost; };
+    return {
+      CLOSE,
+      // What you can do about it, and what each is worth. cost: what the hit took from you.
+      choices: (cost = 0) => SC.CHOICES.map((c) => { const back = Math.round((cost * (BACK[c.how] || 0)) / 10) * 10; return { ...c, back, cost: back ? `Get ${back.toLocaleString()} points back` : 'Get nothing back' }; }),
+      amends(how, points) { g.roam.score += points; emit('amends', { how, points }); },
+      step(dt) { const R = g.roam; if (g.scene) return; R.secs += dt; R.far += Math.abs(me.v) * dt; if (R.hold > 0 && (R.hold -= dt) <= 0) R.chain = 0; errands.step(dt); },
+    };
   };
 })((globalThis.SC = globalThis.SC || {}));

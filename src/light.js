@@ -59,6 +59,8 @@
 
   // Two shadow maps for one sun: light 0 covers campus, light 1 the ground close by. A shadow is sharp where a thing touches the ground
   // and softens with the distance it has fallen. Around that, a map of heights seen from above tells how much sky each spot can see.
+  // Phones look up fewer points for each shadow: first to see how far it fell, then to soften its edge.
+  const FEW = SC.lite ? 4 : 7, SOFT = SC.lite ? 6 : 10;
   function shade(C) {
     const at = (k, from, to) => { const i = C[k].indexOf(from), j = C[k].indexOf('\t}\n', C[k].indexOf('return shadow;', i)) + 3; C[k] = C[k].slice(0, i) + to + C[k].slice(j); };
     C.shadowmap_pars_vertex += '\n#ifdef USE_SHADOWMAP\nvarying vec3 vAirAt, vAirUp;\n#endif';
@@ -84,11 +86,11 @@
           vec2 o = vec2( .13 / wide, 0. ); p.z -= .15 / deep; return .25 * ( texture2DCompare( m, p.xy + o.xy, p.z ) + texture2DCompare( m, p.xy - o.xy, p.z ) + texture2DCompare( m, p.xy + o.yx, p.z ) + texture2DCompare( m, p.xy - o.yx, p.z ) );
         #else
           float t = airSeat(), w = airSpin(), sum = 0., n = 0., reach = .17 / wide;
-          for ( int i = 0; i < 7; i ++ ) { float k = float( i ) * 4. + t, a = w + k * 2.39996; vec2 o = vec2( cos( a ), sin( a ) ) * sqrt( ( k + .5 ) / 28. ) * reach; float z = p.z + dot( o, g ) - unpackRGBAToDepth( texture2D( m, p.xy + o ) ); if ( z > 0. ) { sum += z; n += 1.; } }
+          for ( int i = 0; i < ${FEW}; i ++ ) { float k = float( i ) * 4. + t, a = w + k * 2.39996; vec2 o = vec2( cos( a ), sin( a ) ) * sqrt( ( k + .5 ) / ${FEW * 4}. ) * reach; float z = p.z + dot( o, g ) - unpackRGBAToDepth( texture2D( m, p.xy + o ) ); if ( z > 0. ) { sum += z; n += 1.; } }
           sum = airCalm( sum ); n = airCalm( n ); if ( n < .1 ) return 1.;
           float r = max( clamp( sum / n * deep * .01, .012, .2 ) / wide, ( wide > 60. ? 2.4 : 1.2 ) / size ), lit = 0.;
-          for ( int i = 0; i < 10; i ++ ) { float k = float( i ) * 4. + t, a = w + k * 2.39996; vec2 o = vec2( cos( a ), sin( a ) ) * sqrt( ( k + .5 ) / 40. ) * r; lit += texture2DCompare( m, p.xy + o, p.z + dot( o, g ) ); }
-          return lit * .1;
+          for ( int i = 0; i < ${SOFT}; i ++ ) { float k = float( i ) * 4. + t, a = w + k * 2.39996; vec2 o = vec2( cos( a ), sin( a ) ) * sqrt( ( k + .5 ) / ${SOFT * 4}. ) * r; lit += texture2DCompare( m, p.xy + o, p.z + dot( o, g ) ); }
+          return lit / ${SOFT}.;
         #endif
       }
       // Shiny things ask here, once for each sun. The close one has no light of its own, so it is not looked up.

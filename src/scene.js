@@ -12,24 +12,37 @@
   // How a picture is painted: by the processor (plain), or by the graphics chip. Phones always use the processor. Safari there does the chip's painting
   // in a program of its own, and the game's million or so small strokes would wait some 20 seconds on it.
   SC.brush = (c, plain) => c.getContext('2d', plain || SC.lite ? { willReadFrequently: true } : undefined);
+  // Hands memory back at once, where the browser can. Left to itself, Safari lets hundreds of megabytes pile up first.
+  SC.free = (...arrays) => { if (SC.lite) for (const { buffer } of arrays) if (buffer.transfer) buffer.transfer(0); };
   SC.half = (c, plain) => {
     if (!SC.lite || c.width * c.height <= 512 * 256) return c; const s = document.createElement('canvas'); s.width = Math.ceil(c.width / 2); s.height = Math.ceil(c.height / 2);
     const q = SC.brush(s, plain); q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, s.width, s.height); c.width = c.height = 0; return s;
   };
-  const ROOM = 150e6, waiting = [], kept = new Set(); let unsent = 0, total = 0, now = 0, redo = false;
+  // Pictures go to the graphics chip as the campus is built, packed small (see pack.js), so all of them fit and a ride never waits for one to be painted.
+  // A chip that can't read packed ones holds only the lately seen, up to ROOM bytes, and the rest are painted when they come into view.
+  const waiting = [], kept = new Set(); let ROOM = 150e6, unsent = 0, total = 0, now = 0, redo = false;
   SC.letGo = function (t, again) {
-    if (!SC.lite || redo) return t; let held = t.image, version = t.version, used = 0, size = 0; t.again = again;
-    const empty = () => { if (held) held.width = held.height = 0; held = null; };
-    Object.defineProperty(t, 'image', { configurable: true, get: () => { if (!held) { redo = true; try { held = t.again(); } finally { redo = false; } } return held; }, set: (v) => { held = v; } });
+    if (!SC.lite || redo) return t; let held = t.image, version = t.version, used = 0, size = 0, turn = false; const exact = t.type === T().UnsignedShort565Type; t.again = again;
+    const empty = () => { if (held) held.width = held.height = 0; held = null; }, pack = (c) => { const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data, q = (exact ? SC.packShort : SC.pack)(new Uint32Array(d.buffer), w, h, turn); SC.free(d); return q; };
+    const hold = (q) => { empty(); held = q; if (q.sizes) t.mipmaps = q.sizes; };
+    Object.defineProperty(t, 'image', { configurable: true, get: () => { if (!held) { redo = true; try { held = t.again(); } finally { redo = false; } } if ((t.isCompressedTexture || t.isDataTexture) && held.getContext) hold(pack(held)); return held; }, set: (v) => { held = v; } });
     // Three.js looks at the version each time it draws with a picture, which tells when it was last seen.
     Object.defineProperty(t, 'version', { configurable: true, get: () => { used = now; return version; }, set: (v) => { version = v; } });
-    t.onUpdate = () => { if (!held) return; total -= size; size = held.width * held.height * (t.type === T().UnsignedShort565Type ? 2.7 : 5.3); total += size; kept.add(t); empty(); };
+    t.onUpdate = () => { if (!held) return; total -= size; size = held.width * held.height * (t.isCompressedTexture ? (t.format === T().RGB_ETC2_Format ? 0.67 : 1.34) : exact ? 2.7 : 5.3); total += size; kept.add(t); empty(); };
     t.addEventListener('dispose', () => { total -= size; size = 0; kept.delete(t); }); t.idle = () => now - used; t.empty = empty; t.give = (c) => { if (size || held) c.width = c.height = 0; else held = c; };
-    unsent += held.width * held.height; waiting.push(t); if (unsent > 4e6) { unsent = 0; for (const w of waiting.splice(0)) w.empty(); } return t;
+    // Once all its settings are known. The colours of a relief are numbers, so each point there is kept exact.
+    t.sendOff = () => {
+      if (!held || size) return; const chip = SC.chip; if (!chip || !chip.extensions.has('WEBGL_compressed_texture_etc')) { empty(); return; }
+      ROOM = 400e6; turn = t.flipY; const q = pack(held); hold(q); t.flipY = false; if (exact) { t.isDataTexture = true; t.unpackAlignment = 2; } else { t.isCompressedTexture = true; t.generateMipmaps = false; t.format = q.clear ? T().RGBA_ETC2_EAC_Format : T().RGB_ETC2_Format; } chip.initTexture(t);
+    };
+    unsent += held.width * held.height; waiting.push(t); if (unsent > 4e6) SC.sendOff(1); return t;
   };
+  // The newest picture waits (hold: 1), as it has not been given all its settings yet.
+  SC.sendOff = (hold = 0) => { unsent = 0; for (const t of waiting.splice(0, waiting.length - hold)) t.sendOff(); };
   // Once a frame. Lets go of the pictures seen longest ago while there are too many.
   SC.tidy = () => { if (++now % 30 || total < ROOM) return; for (const t of [...kept].sort((a, b) => b.idle() - a.idle())) { if (total < ROOM * 0.8 || t.idle() < 60) break; t.dispose(); } };
-  SC.roomy = () => !SC.lite || total < ROOM * 0.6; SC.pictures = () => [kept.size, Math.round(total / 1e6)];
+  SC.roomy = () => !SC.lite || total < ROOM * 0.6;
+  SC.pictures = () => [kept.size, Math.round(total / 1e6)];
   // Small pictures are painted by the processor (plain: true), which is quicker when they are read back or sent on at once.
   SC.canvasTexture = function (w, h, draw, repeat = true, plain = false) {
     const paint = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(SC.brush(c, plain), w, h); return SC.half(c, plain); };
@@ -48,7 +61,7 @@
       let slot = h & (size - 1), hit = -1; while ((hit = table[slot]) >= 0) { const o = hit * wide; let j = 0; while (j < wide && keys[o + j] === keys[to + j]) j++; if (j === wide) break; slot = (slot + 1) & (size - 1); }
       if (hit < 0) { hit = table[slot] = used++; if (to !== from) data.copyWithin(to, from, from + wide); } idx[c] = hit;
     }
-    return { used, index: new (T().BufferAttribute)(used < 65535 ? Uint16Array.from(idx) : idx, 1) };
+    const short = used < 65535 && Uint16Array.from(idx); SC.free(keys, table); if (short) SC.free(idx); return { used, index: new (T().BufferAttribute)(short || idx, 1) };
   };
   const STEPS = { position: 256, normal: 60, uv: 1024, color: 128, edge: 128 };
   SC.stepsOf = (kinds) => kinds.flatMap(([k, n]) => new Array(n).fill(STEPS[k] || 256));
@@ -56,8 +69,8 @@
   SC.slim = function (g) {
     if (g.index || !g.attributes.position || Object.keys(g.morphAttributes).length) return g; const names = Object.keys(g.attributes), kinds = names.map((k) => [k, g.attributes[k].itemSize]), wide = kinds.reduce((n, k) => n + k[1], 0), n = g.attributes.position.count, data = new Float32Array(n * wide); let w = 0;
     for (const [k, s] of kinds) { const a = g.attributes[k].array; for (let i = 0; i < n; i++) for (let j = 0; j < s; j++) data[i * wide + w + j] = a[i * s + j]; w += s; }
-    const { used, index } = SC.corners(data, n, wide, SC.stepsOf(kinds).map((v) => v * 8)); if (used > n * 0.8) return g; w = 0;
-    for (const [k, s] of kinds) { const q = g.attributes[k], out = new q.array.constructor(used * s); for (let i = 0; i < used; i++) for (let j = 0; j < s; j++) out[i * s + j] = data[i * wide + w + j]; g.setAttribute(k, new (T().BufferAttribute)(out, s, q.normalized)); w += s; } g.setIndex(index); return g;
+    const { used, index } = SC.corners(data, n, wide, SC.stepsOf(kinds).map((v) => v * 8)); if (used > n * 0.8) { SC.free(data); return g; } w = 0;
+    for (const [k, s] of kinds) { const q = g.attributes[k], out = new q.array.constructor(used * s); for (let i = 0; i < used; i++) for (let j = 0; j < s; j++) out[i * s + j] = data[i * wide + w + j]; g.setAttribute(k, new (T().BufferAttribute)(out, s, q.normalized)); w += s; } SC.free(data); g.setIndex(index); return g;
   };
 
   // Collects triangles, then turns them into one mesh.
@@ -106,7 +119,7 @@
     mesh(mat) {
       const G = T(), g = new G.BufferGeometry(), f = (a, n) => new G.Float32BufferAttribute(a, n);
       g.setAttribute('position', f(this.p, 3)); g.setAttribute('normal', f(this.n, 3)); g.setAttribute('uv', f(this.u, 2)); g.setAttribute('color', f(this.c, 3));
-      return new G.Mesh(g, mat);
+      g.loose = true; return new G.Mesh(g, mat); // loose: made for this one mesh, so its numbers can go once the mesh has been joined to others.
     }
   }
   SC.Soup = Soup;

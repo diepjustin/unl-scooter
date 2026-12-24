@@ -28,14 +28,27 @@ test('Free Roam: whoever you hit talks to you, whatever you ride, and then you r
     const g = SC.makeGame(map, 4), { me } = g, met = []; g.freeRoam(map.homes[0].n, kind); empty(g);
     const run = (n, inp = { steer: 0, gas: 0 }) => { for (let i = 0; i < n; i++) g.step(DT, inp); }, bump = () => { empty(g); const p = person(me.x + cos(me.dir) * 0.8, me.y + sin(me.dir) * 0.8); g.traffic.peds.push(p); Object.assign(me, { v: 9, vx: cos(me.dir) * 9, vy: sin(me.dir) * 9, safe: 0, down: 0 }); run(1); return p; };
     const was = g.roam.score, p = bump(), s = g.scene; assert.equal(s?.phase, 'choose', kind); assert.ok(s.cast.say && s.place); assert.equal(g.roam.hits, 1); assert.ok(g.roam.score < was); met.push(s.cast.id);
-    // Nothing else goes on while you decide, except for whoever is waiting for you.
+    // Nothing else goes on while you decide, and no clock runs.
     const at = [me.x, me.y], cost = g.roam.score; g.errand = { to: map.dests[0], limit: 60, left: 60, pays: 300, hits: 0 }; g.swap(); assert.equal(g.kind, kind); assert.equal(g.warp({ x: me.x, y: me.y, dir: 0 }), false); run(120, { steer: 1, gas: 1 });
-    assert.deepEqual([me.x, me.y], at); assert.ok(p.down > 0); assert.equal(g.roam.score, cost); assert.ok(Math.abs(g.errand.left - 58) < 0.1); g.errand.left = 0.01; run(2); assert.equal(g.errand, null, 'too late for the errand'); assert.ok(g.scene);
-    g.choose(how); run(60 * 9); assert.equal(g.scene, null); assert.equal(g.mode, 'ride'); assert.equal(g.hits[0].how, how); run(40, { steer: 0, gas: 1 }); assert.ok(me.v > 1, `${kind}: riding again`);
+    assert.deepEqual([me.x, me.y], at); assert.ok(p.down > 0); assert.equal(g.roam.score, cost); assert.equal(g.errand.left, 60); assert.ok(g.scene);
+    g.choose(how); run(4); assert.equal(g.errand.left > 59.9, true); if (how === 'help') { run(60 * 4); assert.equal(g.errand.left, 60, 'nor while you help'); } g.errand = null; run(60 * 9); assert.equal(g.scene, null); assert.equal(g.mode, 'ride'); assert.equal(g.hits[0].how, how); run(40, { steer: 0, gas: 1 }); assert.ok(me.v > 1, `${kind}: riding again`);
     // It never runs out of people, and the same one does not come straight back.
     if (kind === 'scooter' && how === 'leave') { for (let i = 0; i < 60; i++) { Object.assign(me, { x: at[0], y: at[1] }); bump(); assert.ok(g.scene, `hit ${i + 2}`); assert.ok(!met.slice(-6).includes(g.scene.cast.id)); met.push(g.scene.cast.id); g.choose('leave'); } assert.ok(new Set(met).size > 12); }
     bump(); g.finish(); assert.equal(g.scene, null); assert.equal(g.mode, 'report');
   }
+});
+
+test('Free Roam: saying sorry wins back some of the points a hit cost, helping wins back more, and riding off nothing', () => {
+  for (const best of [0, 4]) {
+    const back = {}; for (const how of ['help', 'sorry', 'leave']) {
+      const g = roam(), { me } = g; for (let i = 0; i < best; i++) g.pass('rider', 0.5); const was = g.roam.score, p = person(me.x + cos(me.dir) * 0.8, me.y + sin(me.dir) * 0.8); g.traffic.peds.push(p); Object.assign(me, { v: 9, vx: cos(me.dir) * 9, vy: sin(me.dir) * 9, safe: 0, down: 0 }); g.step(DT, { steer: 0, gas: 0 });
+      const cost = was - g.roam.score, c = g.choices().find((q) => q.how === how); assert.ok(cost >= 300); assert.ok(!/second|time/i.test(c.cost), c.cost); if (how !== 'leave') assert.ok(c.cost.includes(c.back.toLocaleString()), c.cost);
+      g.events.length = 0; g.choose(how); back[how] = g.roam.score - (was - cost); assert.equal(back[how], c.back); assert.deepEqual(g.events.filter((e) => e.type === 'amends').map((e) => e.points), c.back ? [c.back] : []);
+      g.choose(how); for (let i = 0; g.scene && i < 900; i++) g.step(DT, { steer: 0, gas: 0 }); assert.equal(g.roam.score, was - cost + c.back, 'only once'); assert.ok(g.roam.score < was, 'a hit never pays');
+    }
+    assert.ok(back.help > back.sorry && back.sorry > 0 && back.leave === 0, JSON.stringify(back));
+  }
+  const week = SC.makeGame(CITY, 4); week.newWeek(undefined, 'wheels'); assert.equal(week.choices()[0].cost, 'About 7 seconds', 'on the way to class it is still time');
 });
 
 test('Free Roam: any hit costs more than the best near miss of the ride has paid', () => {
