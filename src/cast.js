@@ -1,5 +1,5 @@
 // Who everybody on the path is. People from the story walk about as themselves from the start, and everyone else keeps the look
-// they came with, so nobody turns into another person when you hit them, or when they hit you.
+// they came with, so nobody turns into another person when you hit them, or when they hit you. Strangers are made in folk.js.
 (function () {
   const SC = (globalThis.SC = globalThis.SC || {});
   // The people of the story who have grey or white hair.
@@ -11,7 +11,7 @@
     const rand = SC.rng(seed), next = new Map();
     return (o, list) => {
       if (!o.kind && list.every((q) => q === o)) next.clear(); // a fresh crowd
-      const old = rand() < 0.07; Object.assign(o, { id: undefined, like: undefined, carry: '', traits: { form: rand(), old } }); if ((g.style === 'roam' && o.kind) || rand() > (o.kind ? 0.75 : 0.45)) return;
+      const traits = SC.makeFolk(rand, { east: g.world.map.id === 'east', friend: o.lead?.traits?.type }); Object.assign(o, { id: undefined, like: undefined, self: undefined, traits, carry: o.kind ? '' : SC.carries(traits) }); if (o.carry) o.phone = false; if ((g.style === 'roam' && o.kind) || rand() > (o.kind ? 0.75 : 0.45)) return;
       const out = free(g, o, list).filter((c) => (next.get(c.id) || 0) <= g.time); if (!out.length) return; const c = out[(rand() * out.length) | 0]; next.set(c.id, g.time + 20);
       Object.assign(o, c.look, { like: c.id, carry: c.prop || '', traits: { ...c.look.traits, ...(c.prop === 'cane' && { aid: 'white' }) } }); if (o.carry) o.phone = false;
     };

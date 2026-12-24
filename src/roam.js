@@ -59,7 +59,7 @@
       const at = map.buildings.find((b) => b.n && holds(b, x, y)), door = at && doors.find((d) => d.n === at.n);
       if (door && world.surface(x, y) === WALL) return { x: door.x, y: door.y, dir: Math.atan2(door.ny ?? 1, door.nx ?? 0), name: door.label };
       const free = open(x, y), path = onPath(x, y); if (!free && !path) return null;
-      const p = free ? { ...free, dir: path ? path.dir : 0 } : path; return { ...p, name: at && !free ? at.n : `near ${place(p.x, p.y)}` };
+      const p = free ? { ...free, dir: path ? path.dir : 0 } : path; return { ...p, name: at && !free ? at.called || at.n : `near ${place(p.x, p.y)}` };
     };
     // Teleport. It ends a streak, so it cannot be used to carry one across campus.
     g.warp = function (to) {

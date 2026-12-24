@@ -34,7 +34,7 @@
       'eastedge_plain1 eastedge_char1 eastedge_white1 eastedge_night0 eastedge_render1 eastedge_courtend3 eastedge_shop0 eastedge_slot0 eastedge_garagebay1 ' +
       'eastedge_denney1 eastedge_screen1 coresouth_curve5 coresouth_arcade3 coresouth_corner3 coresouth_glazing3 coresouth_clay3 coresouth_colbay3 ' +
       'coresouth2_teach7 coremore_west3 coremore_dentil1 coremore_porch3 coremore_brick3 coremore_averyend3 coremore_averydoor3 coremore_averymid3 ' +
-      'coremore_hamtower1 coremore_hamend1 coremore_union3 coremore_brown3 coremore_navy1 icon2_cookbrick3 icon2_hamopen1',
+      'coremore_hamtower1 coremore_hamend1 coremore_union3 coremore_brown3 coremore_navy1 icon2_cookbrick3 icon2_hamopen1 q_derelict1 q_cream0 q_stripmall1 q_wood1',
     east:
       'ic_ag3 buffbase1 ic2_plant3 ic2_hall3 ic2_tan1 white1 tan3 agcom3 agcombase1 dairy3 creamarch1 ic_dins0 ecwest_massen2 ecwest_brown3 media3 casement3 ' +
       'parksglass0 hardin1 hardinbase0 barebuff1 eastbits_metal0 el_block1 ic_store3 brut1 plainwall1 turqwall1 georgian3 buff3 el_timber2 eceast_barkw3 ' +

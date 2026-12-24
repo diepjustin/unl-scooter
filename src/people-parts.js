@@ -170,7 +170,7 @@
 
     // Hair. Every style is a layer over the skull, some with lengths that hang from it.
     const H = { ink: INK.hair, fold: 0.3, ao: (p) => 0.72 + 0.28 * step(1.58, 1.68, p[1]) }, hm = Q(12, 7, 5), hn = Q(24, 12, 8), grain = (p, f, g) => (q > 1 ? 0 : wob(p[0] * f, p[1] * f, p[2] * f + g)), rise = (v) => 1 - 0.55 * step(0.6, 1, v);
-    shell(k, hm, hn, HAIRLINE, (a, v, p) => (0.019 - 0.012 * step(0.7, 1.4, abs(p[2]) / 0.05) * rise(1 - v) + 0.004 * cos(a)) * rise(v) + 0.0025 * grain(p, 60, 1), { ...H, bit: 'crop' });
+    shell(k, hm, hn, HAIRLINE, (a, v, p) => (0.0125 + 0.008 * bell(abs(p[2]) - 0.046, 0.022) * rise(1 - v) + 0.003 * cos(a)) * rise(v) + 0.0025 * grain(p, 60, 1), { ...H, bit: 'crop' });
     shell(k, hm, hn, line([[0, 0.046], [0.4, 0.05], [0.9, 0.034], [1.2, 0.01], [1.42, -0.024], [1.6, 0], [2, -0.03], [2.3, -0.06], [3.15, -0.08]]), (a, v, p) => (0.032 + 0.009 * grain(p, 34, 2) + 0.005 * grain(p, 80, 3)) * (1 - 0.4 * step(0.75, 1, v)), { ...H, bit: 'messy' });
     // One smooth layer under a pony tail, a bun or braids, and one under a bob or long hair.
     const sleek = (bit, t = 0.012) => shell(k, hm, hn, HAIRLINE, (a, v, p) => t * (1 - 0.35 * step(0.7, 1, v)) * (1 - 0.35 * bell(p[2], 0.006) * step(0.02, 0.05, p[1])), { ...H, bit }); sleek('sleek');
@@ -179,7 +179,7 @@
     shell(k, hm, hn, line([[0, 0.075], [0.4, 0.07], [0.8, 0.05], [1.05, 0.0], [1.2, -0.03], [3.15, -0.05]]), (a, v, p) => (0.0155 + 0.0025 * grain(p, 50, 1)) * (1 - 0.4 * bell(p[2] - 0.012, 0.007) * step(0.03, 0.07, p[1])), { ...H, bit: 'fall' });
     drape('bob', 1.51, 1.02, [[0.098, 0.08, 0], [0.114, 0.098, 0], [0.106, 0.101, 0], [0.095, 0.09, 0]]); drape('long', 1.3, 1.08, [[0.098, 0.08, 0], [0.111, 0.098, 0], [0.1, 0.1, -0.008], [0.092, 0.112, -0.028], [0.09, 0.125, -0.05], [0.075, 0.118, -0.062]]);
     k.tube([[1.72, 0.02, 0.03, 0.022, -0.1], [1.71, 0.03, 0.034, 0.03, -0.128], [1.66, 0.034, 0.034, 0.036, -0.146], [1.56, 0.034, 0.034, 0.04, -0.15], [1.45, 0.026, 0.028, 0.032, -0.15], [1.37, 0.01, 0.012, 0.012, -0.146]], Q(14, 7, 4), Q(10, 6, 4), { ...H, bit: 'pony', skin: (p) => [2, 1, step(1.6, 1.4, p[1]) * 0.5, 0, 0, 0], bump: (p, a) => [p[0] + 0.003 * sin(a * 5), p[1], p[2] + 0.004 * sin(a * 4 + p[1] * 30)] });
-    k.blob([-0.085, 1.745, 0], [0.042, 0.038, 0.045], 1, Q(9, 5, 4), Q(12, 7, 5), { ...H, bit: 'bun', skin: onHead }); if (q < 2) for (const b of ['pony']) k.blob([-0.098, 1.715, 0], [0.014, 0.022, 0.022], 1, 5, 8, { bit: b, skin: onHead, ink: INK.hat });
+    k.blob([-0.052, 1.782, 0], [0.046, 0.042, 0.05], 1, Q(9, 5, 4), Q(12, 7, 5), { ...H, bit: 'bun', skin: onHead }); if (q < 2) for (const bit of ['pony', 'bun']) both((s) => k.pipe([[0.078, 1.722, s * 0.05], [0.074, 1.685, s * 0.074], [0.058, 1.635, s * 0.085], [0.05, 1.585, s * 0.083], [0.06, 1.55, s * 0.074]], Q(0.0085, 0.01), Q(6, 4), { ...H, bit, skin: onHead })); // strands left loose round the face if (q < 2) for (const b of ['pony']) k.blob([-0.098, 1.715, 0], [0.014, 0.022, 0.022], 1, 5, 8, { bit: b, skin: onHead, ink: INK.hat });
     both((s) => { const m = Q(24, 8, 4); k.sheet(m, Q(7, 5, 4), (i, j) => { const t = i / (m - 1), a = (j / Q(7, 5, 4)) * 2 * PI, r = (0.021 - 0.009 * t) * (1 + (q ? 0 : 0.28 * abs(sin(t * 26)) - 0.14)), y = 1.6 - t * 0.28; return [MID[0] - 0.07 + 0.1 * step(0.2, 0.75, t) + cos(a) * r, y, s * (0.07 + 0.045 * step(0, 0.6, t)) + sin(a) * r]; }, { ...H, bit: 'braid', skin: locks }); });
     const curls = (p, g) => 0.5 * grain(p, 55, g) + 0.35 * grain(p, 95, g + 1);
     shell(k, Q(14, 8, 5), Q(28, 12, 8), line([[0, 0.055], [0.7, 0.05], [1.1, 0.012], [1.35, -0.04], [2, -0.07], [3.15, -0.085]]), (a, v, p) => (0.03 + 0.016 * step(0.6, 1.6, abs(a > PI ? 2 * PI - a : a)) + 0.014 * curls(p, 5)) * (1 - 0.45 * step(0.8, 1, v)), { ...H, fold: 1, bit: 'curly' });
@@ -322,16 +322,17 @@
       const go = (i, half) => c.setTransform(1, 0, 0, 1, (i % 4) * 256 + half * 1024, (i >> 2) * 256), path = (p, close) => { c.beginPath(); c.moveTo(px(p[0]), py(p[1])); for (let i = 2; i < p.length; i += 4) c.quadraticCurveTo(px(p[i]), py(p[i + 1]), px(p[i + 2]), py(p[i + 3])); if (close) c.closePath(); };
       const soft = (z, y, w, h, col, a) => { const X = px(z), Y = py(y); c.save(); c.translate(X, Y); c.scale(1, h / w); const g = c.createRadialGradient(0, 0, 0, 0, 0, (w / 0.17) * 256); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.fillRect(-60, -60, 120, 120); c.restore(); };
       // brow: thickness, arch, height. eye: width, height, tilt.
-      const EYES = [[4.5, 0.004, 0.021, 0.0145, 0.0058, 0.0008], [6.5, 0.002, 0.018, 0.014, 0.0052, 0], [3.2, 0.006, 0.0225, 0.015, 0.0066, 0.0012], [5.5, 0.003, 0.02, 0.0138, 0.0044, 0.0014], [7.5, 0.0035, 0.018, 0.0145, 0.0054, -0.0006], [3.8, 0.004, 0.0215, 0.0142, 0.0062, 0.0004], [5, 0.0015, 0.019, 0.015, 0.0049, -0.001]];
+      // Lashes and thin brows on 0, 2 and 5, for women; heavier brows on the rest, for men.
+      const EYES = [[3.4, 0.0052, 0.021, 0.0145, 0.0058, 0.0008], [6.5, 0.002, 0.018, 0.014, 0.0052, 0], [3.2, 0.006, 0.0225, 0.015, 0.0066, 0.0012], [5.5, 0.003, 0.02, 0.0138, 0.0044, 0.0014], [7.5, 0.0035, 0.018, 0.0145, 0.0054, -0.0006], [3.2, 0.0048, 0.0215, 0.0145, 0.0064, 0.0008], [5, 0.0015, 0.019, 0.015, 0.0049, -0.001]];
       for (let i = 0; i < 8; i++) for (const s of [1, -1]) {
         const [bw, arch, by, w0, h0, tilt] = EYES[i] || EYES[0], w = w0 * 1.1, h = h0 * 1.18, x = 0.0315, z = (v) => s * (x + v), up = [z(-w), -tilt, z(-w * 0.2), h * 1.95, z(w), tilt], low = [z(w * 0.25), -h * 1.5, z(-w), -tilt], shut = i === 7;
         go(i, 1); soft(z(-0.006), 0.011, 0.02, 0.009, '0,0,255', 0.55); soft(z(0), -0.012, 0.018, 0.006, '0,0,255', 0.3); if (!shut) { c.save(); path([...up, ...low], true); c.fillStyle = 'rgb(225,0,0)'; c.fill(); c.clip(); c.beginPath(); c.arc(px(z(0.0002)), py(0.0012), 8.8, 0, 7); c.fillStyle = 'rgb(0,255,0)'; c.fill(); c.restore(); c.strokeStyle = 'rgba(0,0,255,.75)'; c.lineWidth = 1.6; path(up.map((v, e) => (e % 2 ? v + 0.0034 : v))); c.stroke(); }
         go(i, 0); if (!shut) { c.save(); path([...up, ...low], true); c.clip(); c.fillStyle = 'rgb(255,0,0)'; c.beginPath(); c.arc(px(z(0.0002)), py(0.0012), 4, 0, 7); c.fill(); c.strokeStyle = 'rgba(255,0,0,.55)'; c.lineWidth = 1.5; c.beginPath(); c.arc(px(z(0.0002)), py(0.0012), 8.4, 0, 7); c.stroke(); c.restore(); }
-        c.strokeStyle = 'rgb(255,0,0)'; c.lineWidth = i % 3 === 2 ? 4 : 2.8; path(shut ? [z(-w), -0.001, z(0), -h * 1.3, z(w), 0] : up); c.stroke(); if (!shut) { c.strokeStyle = 'rgba(255,0,0,.4)'; c.lineWidth = 1.2; path([z(w), tilt, ...low]); c.stroke(); if (i % 3 === 2) { c.strokeStyle = 'rgb(255,0,0)'; c.lineWidth = 2.4; path([z(w * 0.8), tilt + 0.001, z(w), tilt + 0.002, z(w * 1.25), tilt + 0.0045]); c.stroke(); } }
+        c.strokeStyle = 'rgb(255,0,0)'; const lash = i === 0 || i % 3 === 2; c.lineWidth = lash ? 4.2 : 2.6; path(shut ? [z(-w), -0.001, z(0), -h * 1.3, z(w), 0] : up); c.stroke(); if (!shut) { c.strokeStyle = 'rgba(255,0,0,.4)'; c.lineWidth = 1.2; path([z(w), tilt, ...low]); c.stroke(); if (lash) { c.strokeStyle = 'rgb(255,0,0)'; c.lineWidth = 2.4; path([z(w * 0.8), tilt + 0.001, z(w), tilt + 0.002, z(w * 1.25), tilt + 0.0045]); c.stroke(); } }
         for (let e = 0; e < 3; e++) { c.strokeStyle = `rgba(0,255,0,${0.35 + 0.1 * e})`; c.lineWidth = bw * (1.5 - 0.35 * e); path([z(-0.0165 + e * 0.001), by - 0.002, z(0.002), by + arch * 1.5, z(0.0185 - e * 0.002), by - 0.0025]); c.stroke(); }
       }
       // mouth: half width, upper lip, lower lip, corner lift, beard kind.
-      const LIPS = [[0.021, 0.0048, 0.0062, 0.002, 0], [0.0235, 0.004, 0.005, 0.0042, 0], [0.02, 0.0062, 0.0082, 0.001, 0], [0.024, 0.0052, 0.0068, 0.005, 0], [0.022, 0.0036, 0.005, 0.0006, 1], [0.0225, 0.0044, 0.006, 0.0022, 2], [0.021, 0.004, 0.0056, 0.001, 3], [0.0195, 0.0056, 0.0072, 0.0026, 0]];
+      const LIPS = [[0.021, 0.0048, 0.0062, 0.002, 0], [0.0235, 0.004, 0.005, 0.0042, 0], [0.02, 0.0068, 0.0088, 0.0014, 0], [0.0235, 0.0056, 0.0074, 0.005, 0], [0.022, 0.0036, 0.005, 0.0006, 1], [0.0225, 0.0044, 0.006, 0.0022, 2], [0.021, 0.004, 0.0056, 0.001, 3], [0.0195, 0.0062, 0.008, 0.0028, 0]];
       LIPS.forEach(([w, u, l, lift, beard], i) => {
         const m = -0.056; go(i, 0);
         if (beard) { const a = [0, 0.3, 0.62, 0.62][beard], full = beard < 3, r = SC.rng(9 + i); c.fillStyle = `rgba(0,255,0,${a * 0.42})`; for (let e = 0; e < 26000; e++) { const z = (r() - 0.5) * 0.17, y = -0.02 - r() * 0.086, az = abs(z), edge = -0.026 - max(0, 0.072 - az) * 0.6, lip = bell(y + 0.0455, 0.0045) * step(0.032, 0.022, az), clear = 1 - bell(y - m + 0.001, 0.009) * step(0.03, 0.02, az), chin = step(-0.066, -0.078, y) * step(0.026, 0.014, az); if (r() < max(lip, full ? step(edge + 0.005, edge - 0.009, y) * clear : chin)) c.fillRect(px(z), py(y), 2, 3); } }
@@ -383,7 +384,7 @@
               c*=.93+.14*n3(p*70.);
               #endif
             }else if(slot<1.5||(slot<3.5&&slot>2.5&&pants>3.5)){
-              // Patterns on tops: 1 stripes, 2 checks, 3 a line of lettering, 4 open over a tee, 5 full zip, 6 buttons, 7 the N, 8 other coloured sleeves, 9 a band across the chest, 10 a bright work vest, 11 a badge on a cord.
+              // Patterns on tops: 1 stripes, 2 checks, 3 a line of lettering, 4 open over a tee, 5 full zip, 6 buttons, 7 the N, 8 other coloured sleeves, 9 a band across the chest, 10 a bright work vest, 11 a badge on a cord, 15 two halves of different colours.
               // Winter coats: 12 a quilted puffer, 13 a wool coat with lapels and buttons, 14 a ski jacket with shoulders of another colour.
               float arm=smoothstep(.1735,.1745,abs(p.z));
               if(sort>.5&&sort<1.5)c=mix(c,vInner,smoothstep(.44,.5,abs(fract(p.y*17.)-.5)+.16));
@@ -396,8 +397,9 @@
                 if(sort>6.5&&sort<7.5){vec2 q=vec2(.062-p.z,p.y-1.235)/.124;float t=texture2D(letter,q*vec2(.25,.5)).r;if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.)c=mix(c,vInner,t);}
               }
               if(sort>9.5&&sort<10.5&&arm<.5){float band=max(max(step(abs(p.y-1.0),.022),step(abs(p.y-1.12),.022)),step(abs(abs(p.z)-.095),.02)*step(1.12,p.y));c=mix(vec3(.46,.56,.05),vec3(.5,.51,.5),band);if(p.x>.03)c*=1.-.5*line(p.z,.004);}
-              if(sort>10.5&&sort<11.5&&p.x>.03&&arm<.5){float o=.008+max(0.,p.y-1.13)*.24;c=mix(c,vec3(.03,.045,.09),line(abs(p.z)-o,.007)*step(1.13,p.y));vec2 q=abs(vec2(p.z,p.y-1.09));if(q.x<.027&&q.y<.04)c=mix(vec3(.62),vec3(.16,.13,.12),step(length(vec2(p.z,p.y-1.1)),.013));}
-              if(sort>11.5){
+              if(sort>14.5)c=mix(c,vInner,step(1.2,p.y));
+               if(sort>10.5&&sort<11.5&&p.x>.03&&arm<.5){float o=.008+max(0.,p.y-1.13)*.24;c=mix(c,vec3(.03,.045,.09),line(abs(p.z)-o,.007)*step(1.13,p.y));vec2 q=abs(vec2(p.z,p.y-1.09));if(q.x<.027&&q.y<.04)c=mix(vec3(.62),vec3(.16,.13,.12),step(length(vec2(p.z,p.y-1.1)),.013));}
+              if(sort>11.5&&sort<14.5){
                 if(sort<12.5){float b=abs(fract(p.y*14.5)-.5)*2.;c*=1.-.45*smoothstep(.72,1.,b);
                   #ifdef FINE
                   drape=drape*.4+.02*sqrt(max(0.,1.-b*b));

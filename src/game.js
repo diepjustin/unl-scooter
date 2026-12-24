@@ -37,7 +37,7 @@
     g.watched = () => g.style === 'foot' ? g.hits.some((h) => h.how === 'report' && h.day < g.day) : SC.fled(g.hits.filter((h) => h.day < g.day)) >= 2 || g.rules.zone >= 3;
     let inZone = 0, warned = false;
 
-    const named = map.buildings.filter((b) => b.n).map((b) => { const q = SC.bounds(b.o); return { n: ([...map.dests, ...map.homes].find((d) => d.n === b.n) || {}).label || b.n, q }; });
+    const named = map.buildings.filter((b) => b.n).map((b) => { const q = SC.bounds(b.o); return { n: ([...map.dests, ...map.homes].find((d) => d.n === b.n) || {}).label || b.called || b.n, q }; });
     const place = (x, y) => {
       let best = 'the union', bd = 1e9;
       for (const { n, q } of named) { const d = Math.hypot(Math.max(q[0] - x, 0, x - q[2]), Math.max(q[1] - y, 0, y - q[3])); if (d < bd) { bd = d; best = n; } }
@@ -148,9 +148,8 @@
     function strike(p, speed, dx, dy, d) {
       p.down = 30; p.calm = 30; p.hopX = (dx / d) * speed * 0.55; p.hopY = (dy / d) * speed * 0.55;
       me.v = me.vx = me.vy = 0; g.shake = 0.8;
-      const free = g.style === 'roam'; let c = p.id ? null : SC.nextPerson(g.hits, rand, g, p); // you have already met anyone with a name
-      // Free Roam goes on for as long as you like. Once you have met everyone, those you hit longest ago can turn up again.
-      if (!c && !p.id && free) c = SC.nextPerson(g.hits.slice(-6), rand, g, p);
+      // You have already met anyone with a name. In Free Roam a stranger is who they look like; in the story modes they stand in for somebody who comes back later in the week.
+      const free = g.style === 'roam', c = p.id ? null : free && !p.like ? SC.stranger(p, g.hits, rand) : SC.nextPerson(free ? g.hits.slice(-6) : g.hits, rand, g, p);
       emit('hit'); const cost = free ? g.bump('ped') : 0;
       if (!c) { p.down = 2; me.wobble = 1; return; }
       p.id = c.id; // a name for them, and nothing about how they look
@@ -259,6 +258,7 @@
           me.vx -= n.x * into; me.vy -= n.y * into;
           if (into < -11) tumble(0.9, 'wall');
           else if (into < -5) { g.shake = Math.max(g.shake, 0.4); emit('thud'); }
+          const crew = map.crew; if (crew && into < -1.5 && Math.abs(g.time - (g.told ?? -9)) > 5 && Math.hypot(me.x - crew.x, me.y - crew.y) < crew.r) { g.told = g.time; g.words = (g.words ?? -1) + 1; emit('crew', { say: crew.lines[g.words % crew.lines.length] }); }
           const fwd = me.vx * Math.cos(me.dir) + me.vy * Math.sin(me.dir); me.v = me.v < 0 ? Math.min(0, fwd) : Math.max(0, fwd);
           if (mag > 0 && me.down <= 0) slip(n, dt, swing);
         }

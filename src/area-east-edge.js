@@ -166,7 +166,7 @@
       put(688, 1268, { k: 'eastedge_dark', h: 11.6, trim: '#cfc3a8', rf: '#6b6a66', add: [['plate', 'n', 0, 1, 7.7, 8, 0.12, '#cfc3a8']] });
       put(905, 1264, { k: 'eastedge_cafe', h: 3.7, trim: '#3f6f66', eave: 0.5, rf: '#4d6b64', add: [['canopy', 'n', { w: 8, out: 1.4, y: 2.7, th: 0.5, col: '#c0282a' }], ['canopy', 'w', { w: 7, out: 1.4, y: 2.7, th: 0.5, col: '#c0282a' }], ['tower', 905, 1264, { w: 1.4, y0: 3.6, h: 5, col: '#e6e2d6', cap: 'point', ch: 1, cc: '#4d6b64', band: null }]] });
       put(945, 1281, { k: 'eastedge_red', h: 5, trim: '#5d3a30', rf: '#6b6a66' }); put(962, 1270, { k: 'eastedge_ribs', g: 'eastedge_black', h: 7.8, trim: '#26272a', rf: '#4d4a46' });
-      put(1033, 1282, { k: 'eastedge_arch', h: 5, trim: '#54493f', eave: 0.6, rf: '#8d8a84', add: [['words', 'n', 'LEAGUE OF HUMAN DIGNITY', { y: 4.55, size: 0.42, out: 0.66, col: '#efe8d8' }]] });
+      put(1033, 1282, { k: 'eastedge_arch', h: 5, trim: '#54493f', eave: 0.6, rf: '#8d8a84', add: [['words', 'n', 'OFFICES', { y: 4.55, size: 0.42, out: 0.66, col: '#efe8d8' }]] });
       put(1180, 1264, { k: 'eastedge_row', h: 7.5, trim: '#efeee8', eave: 0.35, rf: PALE }); put(1179, 1285, { k: 'eastedge_tan', h: 17, trim: '#c6b9a2', rf: '#a9a69e' });
       put(1181, 1208, { k: 'academy', g: 'academybase', h: 17, trim: '#f0f0ee', eave: 0.9, rf: PALE, zones: [{ at: [1143, 1212, 1156, 1230], k: 'eastedge_mixred', h: 18.2, trim: '#7d3a34', rf: PALE }, { at: [1206, 1186, 1219, 1200], k: 'eastedge_mixred', h: 18.2, trim: '#7d3a34', rf: PALE }] });
     },
