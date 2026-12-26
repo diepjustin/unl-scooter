@@ -6,7 +6,7 @@ globalThis.THREE = {}; globalThis.SC = {};
 for (const [, f] of readFileSync(new URL('../index.html', import.meta.url), 'utf8').matchAll(/src="src\/([^"]+)\.js"/g)) if (!/^(ui|main|view)$/.test(f)) await import(`../src/${f}.js`);
 const { SC, CAMPUSES } = globalThis, map = CAMPUSES.city, S = SC.STADIUM, OUT = S.spot(54, 0), g = SC.makeGame(map, 4); g.freeRoam(map.homes[0].n, 'scooter');
 const INNER = [[240, 663], [248, 646], ...S.ACROSS, S.spot(6, 0), S.spot(46, 0), OUT], PAST = [-7, 0, 7].map((a) => S.job(a, 1.8)); // PAST: beside the pipe job, on its open side
-const SOUTH = [[178, 746], ...S.ROADS[0].slice(1, 3), ...PAST, ...INNER], EAST = [[356, 675.5], ...S.ROADS[1].slice(1, -1), [235, 680], [235, 671], ...INNER];
+const SOUTH = [[178, 746], ...S.ROADS[0].slice(1, 3), ...PAST, ...INNER], EAST = [[356, 675.5], ...S.ROADS[1].slice(1, -1), ...INNER];
 const alone = () => { for (const k of ['peds', 'cars', 'riders']) g.traffic[k].length = 0; }; Object.assign(g.traffic, { wantPeds: 0, wantCars: 0, wantRiders: 0 });
 
 // Steers for one place after the other. Tells how far it got, how it was slowed, and the biggest step up or down on the way.
