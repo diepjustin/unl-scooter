@@ -39,4 +39,11 @@
     const grade = (x, y, dir) => { const [a, b] = tilt(x, y); return a * Math.cos(dir) + b * Math.sin(dir); };
     return { nx, ny, step, x0, y0, x1, y1, far, height, normal, grade };
   };
+  // What people and wheels stand on. That is the land, except on a building site, where dirt is piled on it. slope is its grade there.
+  SC.standOn = function (land, map) {
+    const { height, grade } = land, site = map.raise ? map.raise(land) : null; if (!site) return Object.assign(land, { stand: height, slope: grade, site });
+    const B = site.box, up = (x, y) => (x > B[0] && y > B[1] && x < B[2] && y < B[3] ? site.stand(x, y) : null), stand = (x, y) => up(x, y) ?? height(x, y);
+    const slope = (x, y, dir) => { const h = up(x, y); if (h === null) return grade(x, y, dir); const c = Math.cos(dir), s = Math.sin(dir); return ((up(x + c, y + s) ?? h) - (up(x - c, y - s) ?? h)) / 2; };
+    return Object.assign(land, { stand, slope, site });
+  };
 })((globalThis.SC = globalThis.SC || {}));

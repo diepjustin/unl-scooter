@@ -234,7 +234,7 @@
       let top = (foot ? Math.min(FOOT, SC.PACE[surf]) : SC.PACE[surf]) * mag * (me.boost ? (foot ? 1.5 : 1.4) : 1) * (me.wobble > 0 ? 0.6 : 1) * V.top * (surf === SC.SURF.GRASS || surf === SC.SURF.TURF ? V.grass : 1), swing = 0;
       if (mag < 0) top = me.v > 0.3 ? 0 : -1.8;
       // Hills: the motor slows on the way up and runs on a little coming down.
-      if (mag > 0) top *= 1 - SC.clamp(world.land.grade(me.x, me.y, me.dir) * (foot ? 0.8 : 2.2), -0.18, 0.3);
+      if (mag > 0) top *= 1 - SC.clamp(world.land.slope(me.x, me.y, me.dir) * (foot ? 0.8 : 2.2), -0.18, 0.3);
       const rate = (foot ? 5 : 7.5) - Math.min(foot ? 1 : 3.6, me.v * 0.28);
       if (byStick) {
         if (mag > 0.1) {
@@ -258,7 +258,7 @@
           me.vx -= n.x * into; me.vy -= n.y * into;
           if (into < -11) tumble(0.9, 'wall');
           else if (into < -5) { g.shake = Math.max(g.shake, 0.4); emit('thud'); }
-          const crew = map.crew; if (crew && into < -1.5 && Math.abs(g.time - (g.told ?? -9)) > 5 && Math.hypot(me.x - crew.x, me.y - crew.y) < crew.r) { g.told = g.time; g.words = (g.words ?? -1) + 1; emit('crew', { say: crew.lines[g.words % crew.lines.length] }); }
+          const crew = into < -1.5 && Math.abs(g.time - (g.told ?? -9)) > 5 && map.crews && map.crews.find((c) => c.near(me.x, me.y)); if (crew) { g.told = g.time; g.words = (g.words ?? -1) + 1; emit('crew', { say: crew.lines[g.words % crew.lines.length] }); }
           const fwd = me.vx * Math.cos(me.dir) + me.vy * Math.sin(me.dir); me.v = me.v < 0 ? Math.min(0, fwd) : Math.max(0, fwd);
           if (mag > 0 && me.down <= 0) slip(n, dt, swing);
         }

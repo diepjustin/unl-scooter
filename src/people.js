@@ -61,7 +61,7 @@
     };
     const bone = (row, k, f, jx, jy, jz) => { mul(W, B, f); const o = (row * WIDE + k * 3) * 4; for (let r = 0; r < 3; r++) { const i = r * 4, a = W[i], b = W[i + 1], c = W[i + 2]; D[o + i] = a; D[o + i + 1] = b; D[o + i + 2] = c; D[o + i + 3] = W[i + 3] - a * jx - b * jy - c * jz; } };
     const stand = (m) => { const s = m.elements; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) B[r * 4 + c] = s[c * 4 + r]; }, texel = (row, k, a, b, c, d) => { const o = (row * WIDE + k) * 4; D[o] = a; D[o + 1] = b; D[o + 2] = c; D[o + 3] = d; };
-    const place = (x, y, up = 0) => pos.set(x, land.height(x, y) + up, y);
+    const place = (x, y, up = 0) => pos.set(x, land.stand(x, y) + up, y);
 
     let weather = 'clear', eyeX = 0, eyeY = 0, clock = 0, tick = 0.016, beat = 0;
     const FINE = SC.lite ? 4.6 : 6.5, GOOD = SC.lite ? 13 : 20, level = (x, y) => { const d = hypot(x - eyeX, y - eyeY); return d < FINE ? 0 : d < GOOD ? 1 : 2; }, put = (m, v) => { const g = m.geometry; if (g.instanceCount < g.attributes.who.count) g.attributes.who.array[g.instanceCount++] = v; };
@@ -73,7 +73,7 @@
     const flat = F(), part = F(), wrist = F(), I = F(); I[0] = I[5] = I[10] = 1;
     function vehicle(kind, x, y, dir, hex, { roll = 0, steer = 0, crank = 0, tip = 0, lean = 0, pitch = null, up = 0 } = {}) {
       if (kind === 'skates' || used >= TALL) return; const row = used++, H = SC.HUBS[kind], bit = SC.RIDE[kind] ?? 0;
-      e.set(tip || lean, -dir, pitch ?? Math.atan(land.grade(x, y, dir)), 'YXZ'); q.setFromEuler(e); place(x, y, (tip ? 0.07 : 0) + up); size.setScalar(1); base.compose(pos, q, size); stand(base);
+      e.set(tip || lean, -dir, pitch ?? Math.atan(land.slope(x, y, dir)), 'YXZ'); q.setFromEuler(e); place(x, y, (tip ? 0.07 : 0) + up); size.setScalar(1); base.compose(pos, q, size); stand(base);
       bone(row, 0, I, 0, 0, 0); if (H) {
         // The steering column leans back, so the bars turn about it.
         const rake = kind === 'scooter' ? -0.122 : kind === 'bike' ? -0.24 : 0; joint(flat, null, H.fork[0], H.fork[1], 0, -rake); joint(part, flat, 0, 0, 0, 0, 0, -steer); joint(wrist, part, 0, 0, 0, rake); bone(row, 3, wrist, H.fork[0], H.fork[1], 0);
@@ -125,7 +125,7 @@
       const rolls = riding || pose === 'board' || pose === 'skate'; M.rest = toward(M.rest, rolls && M.v < 0.7 ? 1 : 0, ds * 5); M.push = toward(M.push, M.acc > -2.5 && M.v > 0.7 ? 1 : 0, ds * 5); M.tuck = toward(M.tuck, p.boost ? 1 : 0, ds * 5); const surge = SC.clamp(M.acc / 11, -1, 1) * (rolls ? 1 : 0), brake = max(0, -surge), rest = M.rest, jolt = live * 0.012 * sin(M.far * 2.3) * sin(M.far * 0.83 + 1) * min(1, M.v / 5);
       // Bikes are geared, so the legs go round at a comfortable pace and stop to coast. A unicycle has no choice.
       if (pose === 'bike') M.crank += ds * 11.5 * (M.v / (M.v + 2.6)) * M.push; if (pose === 'uni') M.crank += ds * min(M.v / 0.335, 9 + M.v * 0.6); if (pose === 'skate') M.crank += ds * (2.6 + 0.32 * M.v); if (pose === 'board') M.crank += ds * 1.15; const spinning = M.crank % (2 * PI);
-      const up = land.grade(p.x, p.y, p.dir), across = fine ? land.grade(p.x, p.y, p.dir + PI / 2) : 0, lean = SC.clamp(p.lean || 0, -0.42, 0.42); let pitch = rolls ? Math.atan(up) : 0, lift = 0, roll = 0, yaw = 0;
+      const up = land.slope(p.x, p.y, p.dir), across = fine ? land.slope(p.x, p.y, p.dir + PI / 2) : 0, lean = SC.clamp(p.lean || 0, -0.42, 0.42); let pitch = rolls ? Math.atan(up) : 0, lift = 0, roll = 0, yaw = 0;
       if (riding) roll = lean - rest * (pose === 'bike' ? 0.15 : 0.06); if (pose === 'bike') roll += live * sin(spinning) * 0.055 * M.tuck; if (pose === 'uni') roll += live * sin(t * 3.1 + f.sway) * 0.05; if (pose === 'skate') { roll = lean * 0.7 + sin(spinning) * 0.1 * M.push; lift = 0.076; } if (pose === 'board') { yaw = -1.3; pitch = SC.clamp(p.lean || 0, -0.4, 0.4); }
       M.roll = toward(M.roll, roll, ds * 16); M.yaw = toward(M.yaw, yaw, ds * 9); roll = M.roll;
       e.set(roll, -p.dir + M.yaw, pitch, 'YXZ'); q.setFromEuler(e); place(p.x, p.y, lift); size.setScalar(rolls && pose !== 'skate' ? min(1.03, max(0.95, f.tall)) : f.tall); base.compose(pos, q, size); stand(base); size.setScalar(1);

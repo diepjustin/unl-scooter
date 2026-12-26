@@ -5,7 +5,7 @@
   const OVER = 0.6; // how far an opening reaches past the wall at each end
 
   // Each walkway as a straight box: start, direction, length and half width.
-  const boxes = (map) => (map.boxes = map.boxes || (map.passes || []).map(({ a, b, w }) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); return { a, b, L, ux: (b[0] - a[0]) / L, uy: (b[1] - a[1]) / L, r: w / 2 }; }));
+  const boxes = (map) => (map.boxes = map.boxes || (map.passes || []).map(({ a, b, w, drawn }) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); return { a, b, L, drawn, ux: (b[0] - a[0]) / L, uy: (b[1] - a[1]) / L, r: w / 2 }; }));
   const along = (a, c, t) => [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t];
 
   // The part of a line from a to c that lies in a box, as [from, to] shares of the line, or null.
@@ -36,13 +36,13 @@
   }
   SC.indoors = indoors;
   // The inside of every walkway through one building: walls, with n facing the walker, and the ceiling.
-  // Any edge of an opening that lies inside the building is a wall.
+  // Any edge of an opening that lies inside the building is a wall. A walkway marked drawn has its walls and ceiling drawn by its own part of campus.
   SC.tunnels = function (map, b) {
     const sides = [], roofs = [], at = [], rings = SC.passRings(map);
     boxes(map).forEach((o, k) => {
-      const [p, q, r, s] = rings[k], edge = (a, c, n) => { const run = indoors(b, a, c); for (const [x, y] of run) for (const w of SC.cutWall(map, x, y, o)) if (!w.open) sides.push({ a: w.a, c: w.c, n }); return run; };
+      const [p, q, r, s] = rings[k], edge = (a, c, n) => { const run = indoors(b, a, c); for (const [x, y] of run) for (const w of SC.cutWall(map, x, y, o)) if (!w.open) sides.push({ a: w.a, c: w.c, n, drawn: o.drawn }); return run; };
       const left = edge(p, q, [-o.uy, o.ux]), right = edge(s, r, [o.uy, -o.ux]); edge(p, s, [o.ux, o.uy]); edge(q, r, [-o.ux, -o.uy]);
-      if (left.length && left.length === right.length) left.forEach((l, i) => roofs.push([l[0], l[1], right[i][1], right[i][0]]));
+      if (!o.drawn && left.length && left.length === right.length) left.forEach((l, i) => roofs.push([l[0], l[1], right[i][1], right[i][0]]));
       if (left.length || right.length) at.push(o.a, o.b, along(o.a, o.b, 0.5));
     });
     return { sides, roofs, at };

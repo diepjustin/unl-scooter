@@ -20,7 +20,7 @@
     map: 'city',
     change(map, t) {
       for (const w of Object.values(WALKS)) { w.way = map.ways.find((q) => q.k === 'path' && q.p[0][0] === w.first[0] && q.p[0][1] === w.first[1]); w.way.w = HALF * 2; }
-      const [side, y] = SPOTS[SC.crewSpot], w = WALKS[side]; at = { x: xAt(w.way.p, y), y, dir: (-w.lawn * PI) / 2 }; SC.crewSite = { at, ring: RING, spin, half: HALF }; map.crew = { x: at.x, y: at.y, r: 11, lines: SAY };
+      const [side, y] = SPOTS[SC.crewSpot], w = WALKS[side]; at = { x: xAt(w.way.p, y), y, dir: (-w.lawn * PI) / 2 }; SC.crewSite = { at, ring: RING, spin, half: HALF }; (map.crews = map.crews || []).push({ near: (x, y) => Math.hypot(x - at.x, y - at.y) < 11, lines: SAY });
       for (let i = 1; i < RING.length; i++) t.solidLine(spin(...RING[i - 1]), spin(...RING[i]), 0.28);
       const [a, b] = LOADER; t.solid(...spin(a - 0.7, b), 1.05); t.solid(...spin(a + 0.6, b), 1.05); t.solid(...spin(a + 1.9, b), 0.7); for (const q of SIGNS) t.solid(...spin(...q), 0.3);
       // One of them works.

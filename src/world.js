@@ -13,7 +13,7 @@
 
   SC.makeWorld = function (map) {
     if (SC.easeCorners) SC.easeCorners(map);
-    const land = SC.makeLand(map), [X0, Y0, X1, Y1] = map.box, W = X1 - X0, H = Y1 - Y0, grid = new Uint8Array(W * H), ground = grid, mine = new Uint8Array(W * H), EDGE = map.edge;
+    const land = SC.standOn(SC.makeLand(map), map), [X0, Y0, X1, Y1] = map.box, W = X1 - X0, H = Y1 - Y0, grid = new Uint8Array(W * H), ground = grid, mine = new Uint8Array(W * H), EDGE = map.edge;
 
     function fill(rings, code, grid = ground) {
       const b = SC.bounds(rings[0]);
@@ -44,7 +44,7 @@
     const lay = { field: TURF, pitch: TURF, parking: ROAD, plaza: PATH, court: PATH, paved: PATH, bricks: PATH, bluestone: PATH, pebble: PATH };
     for (const a of map.areas) if (lay[a.k]) fill([a.p], lay[a.k]);
     for (const k of ['path', 'steps', 'service', 'road', 'cross'])
-      for (const w of map.ways) if (w.k === k) stroke(w.p, w.w, k === 'steps' ? STEPS : k === 'path' || k === 'cross' ? PATH : ROAD);
+      for (const w of map.ways) if (w.k === k) stroke(w.p, w.w, k === 'steps' ? STEPS : k === 'path' || k === 'cross' || w.dirt ? PATH : ROAD);
     for (const a of map.areas) if (a.k === 'water') fill([a.p], WATER);
     for (const b of map.buildings) fill([b.o, ...b.i], WALL);
     for (const p of SC.passRings(map, 0.5)) fill([p], PATH); // up to the walls, whatever the grid rounds to

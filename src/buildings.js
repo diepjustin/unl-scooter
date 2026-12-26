@@ -150,7 +150,7 @@
       // Where a walkway runs through, the wall starts above head height.
       const clear = way.at.length ? Math.min(h - 1, under) : 0;
       for (const edge of edges) SC.cutWall(map, edge.a, edge.c).forEach(({ a, c, open }) => {
-        const L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 0.05) return;
+        const L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 0.05 || (open && h < 3)) return; // nothing this low hangs over a walkway
         const ux = (c[0] - a[0]) / L, uz = (c[1] - a[1]) / L, n = [uz, 0, -ux], k = l.far && Math.abs(ux) > 0.9 && Math.abs((a[0] + c[0]) / 2 - mid) < wide * 0.3 ? l.far : l.k;
         const side = Math.abs(n[0]) > 0.9 ? (n[0] > 0 ? 'e' : 'w') : Math.abs(n[2]) > 0.9 ? (n[2] > 0 ? 's' : 'n') : '', own = l.sides && l.sides[side];
         const topH = l.t ? h - SC.FACADES[l.t].floor : h;
@@ -176,7 +176,7 @@
       for (const [part, ...args] of l.add) (PARTS[part] || SC.PARTS2[part] || SC.PARTS_NOW[part])({ l, r, at, trim, roof, map, scene, base, slab, face, patch: wall }, ...args);
       }
       for (const d of doorsHere) if (d.courses && !d.own && d.n !== 'Othmer Hall') SC.FITTINGS.door({ trim: small, slab: bar, ring: b.o }, d, !main.add.some((q) => /portico|canopy|columns|pylons|lump|plate/.test(q[0])) && !main.zones);
-      for (const { a, c, n } of way.sides) { const N = [n[0], 0, n[1]]; trim.quad([a[0], foot, a[1]], [c[0], foot, c[1]], [c[0], 1.1, c[1]], [a[0], 1.1, a[1]], N, UV, rgb('#a89c88')); trim.quad([a[0], 1.1, a[1]], [c[0], 1.1, c[1]], [c[0], under, c[1]], [a[0], under, a[1]], N, UV, rgb('#e2d9c6')); }
+      for (const { a, c, n, drawn } of way.sides) { if (drawn) continue; const N = [n[0], 0, n[1]]; trim.quad([a[0], foot, a[1]], [c[0], foot, c[1]], [c[0], 1.1, c[1]], [a[0], 1.1, a[1]], N, UV, rgb('#a89c88')); trim.quad([a[0], 1.1, a[1]], [c[0], 1.1, c[1]], [c[0], under, c[1]], [a[0], under, a[1]], N, UV, rgb('#e2d9c6')); }
       for (const q of way.roofs) trim.quad(...q.map((p) => [p[0], under, p[1]]), [0, -1, 0], UV, rgb('#f1ebdd'));
       for (const s of new Set([trim, roof, small, ...Object.values(walls)])) for (let i = (from.find((q) => q[0] === s) || [0, 0])[1] + 1; i < s.p.length; i += 3) s.p[i] += base;
       await SC.turn();

@@ -303,7 +303,7 @@
     // The slower things, a part of them each time so no frame pays for them all.
     function around(g, dt) {
       const { me, traffic: T } = g, P = M.at, part = (M.tick++) % 6, x = me.x, y = me.y;
-      if (part === 0) { M.kind = P.ground(x, y); M.roof = P.roof(x, y); M.hill = clamp(g.world.land.grade(x, y, me.dir), -0.2, 0.2); }
+      if (part === 0) { M.kind = P.ground(x, y); M.roof = P.roof(x, y); M.hill = clamp(g.world.land.slope(x, y, me.dir), -0.2, 0.2); }
       else if (part === 1) { choose(E.cars, T.cars, me, 75); choose(E.riders, T.riders, me, 24); }
       else if (part === 2) { choose(E.feet, T.peds, me, 9); let n = 0, sx = 0, sy = 0; for (let i = 0; i < T.peds.length; i++) { const p = T.peds[i], dx = p.x - x, dy = p.y - y, d = dx * dx + dy * dy; if (d < 1600) { const w = 1 / (1 + d / 220); n += w; sx += dx * w; sy += dy * w; } } M.crowd = Math.min(1, n / 9); M.side = n ? side(sx, sy) * 0.6 : 0; }
       else if (part === 3 && M.kind === 'slab') M.slab = P.slab(x, y);
