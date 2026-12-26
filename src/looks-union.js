@@ -43,7 +43,8 @@
     'Kappa Delta': { k: 'duskbrick', h: 9, trim: '#9a8a72', roof: 'gable', rc: '#55524c', loose: true, add: [['gable', 's', 12], ['tower', 957, 978.6, { w: 2, d: 1, h: 14.5, col: '#9a6a54' }]] },
     'Delta Gamma': { k: 'gothicbrick', g: 'beta', h: 9, trim: '#cfc3a9', roof: 'gable', rc: '#5c5f63', loose: true, add: [['dormers'], ['stairs', 's', { w: 3, n: 6, y: 1 }]] },
     'Phi Gamma Delta': { k: 'claybuff' }, // area-fiji.js shapes it
-    'Alpha Tau Omega': { k: 'greystone', h: 10.6, trim: '#cbc1aa', rf: '#8f8a7d', add: [['box', 0.62, 2.8, '#b7ab94'], ['plate', 'n', 0.46, 0.54, 0, 2.7, 0.2, '#a3141f'], ['stairs', 'n', { w: 4, n: 5, y: 0.8 }]] },
+    'Alpha Tau Omega': { k: 'greystone', h: 10.6, trim: '#cbc1aa', rf: '#dcdad3', add: [['plate', 'n', 0.466, 0.534, 0, 2.5, 0.2, '#a3141f'], ['stairs', 'n', { w: 4, n: 5, y: 0.8 }]], // lower wings either side, and brick behind
+      zones: [...[[715, 1026, 720.3, 1034.6], [735.9, 1026, 740.8, 1034.6]].map((at) => ({ at, k: 'greystone', h: 7.4, trim: '#cbc1aa', rf: '#dcdad3' })), { at: [717, 1036.4, 731.3, 1058.9], k: 'goldbrick', h: 10.4, trim: '#d5c5a0', rf: '#8f8d88' }] },
     'Beta Theta Pi': { k: 'duskbrick', g: 'beta', h: 10, trim: '#e2dccc', roof: 'hip', rc: '#4a4846', loose: true, add: [['pilasters', 'n', { n: 7, w: 0.6, out: 0.25, y0: 4, col: '#c9bda4' }]] },
     'Theta Xi': { k: 'whitebrick', h: 7.6, roof: 'hip', rc: '#6e6e70', loose: true, add: [['canopy', 'n', { w: 5, out: 1.4, y: 3.7, th: 0.15, col: '#1f2123' }]] },
     'Phi Delta Theta': { k: 'greystone', h: 12.6, trim: '#cbc1aa', rf: '#8f8a7d' },
