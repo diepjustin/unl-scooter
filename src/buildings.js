@@ -42,7 +42,7 @@
 
   // Sloped roofs, for footprints that are close to a rectangle.
   function slope(l, roof, ends) {
-    const { b, h } = l; if (b.i.length || l.roof === 'flat') return null;
+    const { b, h } = l; if (b.i.length || l.roof === 'flat' || l.roof === 'own') return null; // 'own': one of its parts draws the roof
     const f = face(b, '*'); let u0 = 1e9, u1 = -1e9, w0 = 1e9, w1 = -1e9, area = 0;
     b.o.forEach((p, i) => { const u = (p[0] - f.x) * f.ux + (p[1] - f.z) * f.uz, w = (p[0] - f.x) * f.nx + (p[1] - f.z) * f.nz, q = b.o[(i + 1) % b.o.length]; u0 = Math.min(u0, u); u1 = Math.max(u1, u); w0 = Math.min(w0, w); w1 = Math.max(w1, w); area += (p[0] * q[1] - q[0] * p[1]) / 2; });
     if (Math.abs(area) / ((u1 - u0) * (w1 - w0)) < (l.loose ? 0.5 : 0.76)) return null;
@@ -172,7 +172,7 @@
       });
       for (const { a, c, y0, n } of steps) { const L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L > 0.05) wall(l.k, a, c, L, n, y0, h); }
       const r = slope(l, roof, trim), at = middle(l.b);
-      if (!r) { for (const f of flats) roof.flat(f, h, 1, l.rf ? rgb(l.rf) : [grey, grey * worn[0], grey * worn[1]]); if (at[2] > 7 && !main.zones && !l.add.some((q) => /pent|box|cupola|lump/.test(q[0]))) SC.block(trim, at[0], h, at[1], 5, 2.2, 3.5, [0.5, 0.5, 0.5]); for (const f of flats) SC.FITTINGS.roofTop({ trim: small }, f, h, Math.round(Math.abs(f[0][0][0] * 11 + f[0][0][1] * 3)) + 1); }
+      if (!r && l.roof !== 'own') { for (const f of flats) roof.flat(f, h, 1, l.rf ? rgb(l.rf) : [grey, grey * worn[0], grey * worn[1]]); if (at[2] > 7 && !main.zones && !l.add.some((q) => /pent|box|cupola|lump/.test(q[0]))) SC.block(trim, at[0], h, at[1], 5, 2.2, 3.5, [0.5, 0.5, 0.5]); for (const f of flats) SC.FITTINGS.roofTop({ trim: small }, f, h, Math.round(Math.abs(f[0][0][0] * 11 + f[0][0][1] * 3)) + 1); }
       for (const [part, ...args] of l.add) (PARTS[part] || SC.PARTS2[part] || SC.PARTS_NOW[part])({ l, r, at, trim, roof, map, scene, base, slab, face, patch: wall }, ...args);
       }
       for (const d of doorsHere) if (d.courses && !d.own && d.n !== 'Othmer Hall') SC.FITTINGS.door({ trim: small, slab: bar, ring: b.o }, d, !main.add.some((q) => /portico|canopy|columns|pylons|lump|plate/.test(q[0])) && !main.zones);

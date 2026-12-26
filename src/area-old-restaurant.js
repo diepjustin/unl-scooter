@@ -55,6 +55,9 @@
     }), s = new SC.Soup(); s.flat([FENCE.slice(0, -1)], 0, 9, [1, 1, 1]); const m = SC.drape(s, land).mesh(SC.groundMaterial(t, '#ffffff', true)); m.renderOrder = -18.7; m.receiveShadow = true; m.name = 'old lot'; scene.add(m);
   }
 
+  // One picture of chain link for every fence that needs it.
+  let link; SC.chainLink = () => (link = link || SC.canvasTexture(128, 128, (c, w) => { c.clearRect(0, 0, w, w); c.strokeStyle = 'rgba(122,129,132,.8)'; c.lineWidth = 1.3; for (let i = -w; i < w * 2; i += w / 8) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + w, w); c.moveTo(i + w, 0); c.lineTo(i, w); c.stroke(); } }));
+
   // Chain link with a rail on top. Some of it leans; one corner has been pulled up from the ground.
   function fence(k, sheet) {
     const { G, rod, box, land, scene } = k, s = new SC.Soup(), GREY = '#878d90', r = SC.rng(31);
@@ -67,7 +70,7 @@
         const c = [(up[0] + uq[0]) / 2, (up[2] + uq[2]) / 2], g = land.height(...c); k.add([[box(d, 0.045, 0.045), GREY, A(0, (y0 + y1) / 2 + HIGH - g, 0, 0, 0, Math.atan2(y1 - y0, d))]], ...c, Math.atan2(uq[2] - up[2], uq[0] - up[0]));
       }
     }
-    const wire = SC.canvasTexture(128, 128, (c, w) => { c.clearRect(0, 0, w, w); c.strokeStyle = 'rgba(122,129,132,.8)'; c.lineWidth = 1.3; for (let i = -w; i < w * 2; i += w / 8) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + w, w); c.moveTo(i + w, 0); c.lineTo(i, w); c.stroke(); } }), m = s.mesh(new G.MeshLambertMaterial({ map: wire, transparent: true, alphaTest: 0.02, side: G.DoubleSide, vertexColors: true })); m.name = 'old fence'; scene.add(m);
+    const wire = SC.chainLink(), m = s.mesh(new G.MeshLambertMaterial({ map: wire, transparent: true, alphaTest: 0.02, side: G.DoubleSide, vertexColors: true })); m.name = 'old fence'; scene.add(m);
     // Notices, tied on by hand and none of them straight. A chain on the gate.
     for (const [x, y, dir, name, up] of [[678.4, 1135.2, N, 'old no', 1.45], [690.8, 1135.2, N, 'old keep', 1.4], [673.2, 1143, W, 'old keep', 1.5], [673.2, 1168, W, 'old no', 1.4], [695.6, 1150, E, 'old no', 1.45], [685, 1179.1, S, 'old keep', 1.4]]) { sheet.print(name, x, y, dir, land.height(x, y), 0.09, 0, up, 1.05, 0.68); k.add([[box(0.02, 0.72, 1.09), '#6f7375', A(0.07, up, 0)]], x, y, dir); }
     { const x = 673.2, y = 1156.5; k.add([[box(0.09, 0.09, 0.5), '#3a3c3e', A(0.03, 1.1, 0)], [box(0.1, 0.16, 0.12), '#c09a3a', A(0.07, 0.98, 0.06)], ...[-2, 2].map((z) => [rod(0.06, 0.06, 2.4, 8), GREY, A(0, 1.2, z)]), ...[-1, 1].flatMap((z) => [0.2, 1.1].map((h) => [box(0.05, 0.05, 1.96), GREY, A(0, h, z)]))], x, y, W); }

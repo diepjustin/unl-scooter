@@ -47,6 +47,7 @@
   };
 
   SC.PARTS2 = {
+    fijiRoof: (o) => SC.fijiRoof(o),
     // A row of columns standing out from the wall under a beam, with steps up and an optional pediment.
     portico({ l, trim, roof, slab, face, map }, side, o = {}) {
       const f = face(l.b, side); if (!f) return;

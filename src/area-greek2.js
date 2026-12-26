@@ -38,9 +38,9 @@
     },
 
     build(k) {
-      const { land, G } = k, { floor, site, front, flush } = SC.houseKit(k), A = k.at;
+      const { land, G } = k, kit = SC.houseKit(k), { floor, site, front, flush } = kit, A = k.at;
       const dark = '#1f2326', sash = { c: 3, r: 4, frame: '#f1eee6' };
-      const rail = (s, x0, y0, x1, y1, h, up, gap = 0.24) => { const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.round(L / gap)); for (let i = 0; i <= n; i++) { const x = x0 + ((x1 - x0) * i) / n, y = y0 + ((y1 - y0) * i) / n; s.box(x - 0.015, x + 0.015, y - 0.015, y + 0.015, h, h + up, IRON); } for (const z of [h + 0.1, h + up]) s.box(Math.min(x0, x1) - 0.02, Math.max(x0, x1) + 0.02, Math.min(y0, y1) - 0.02, Math.max(y0, y1) + 0.02, z - 0.03, z + 0.02, IRON); };
+      const rail = (s, x0, y0, x1, y1, h, up, gap = 0.24) => { const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.round(L / gap)); for (let i = 0; i <= n; i++) { const x = x0 + ((x1 - x0) * i) / n, y = y0 + ((y1 - y0) * i) / n; s.pin(x, y, h, h + up, 0.022, IRON); } for (const z of [h + 0.1, h + up]) s.box(Math.min(x0, x1) - 0.02, Math.max(x0, x1) + 0.02, Math.min(y0, y1) - 0.02, Math.max(y0, y1) + 0.02, z - 0.03, z + 0.02, IRON); };
       // A window standing out of a steep slate storey. side: n, s, e or w of the block; p: place along it.
       const lucarne = (s, side, edge, p, h, shut) => { const e = side === 'w' || side === 'n' ? 1 : -1, ns = side === 'n' || side === 's', b = (a0, a1, w0, w1, z0, z1, col) => { const q = [edge + e * a0, edge + e * a1].sort((m, n) => m - n), o = [p + w0, p + w1]; s.box(...(ns ? [...o, ...q] : [...q, ...o]), z0, z1, col); }; b(0.12, 1.4, -0.62, 0.62, h + 0.35, h + 2.15, WHITE); b(0.08, 0.13, -0.45, 0.45, h + 0.5, h + 1.98, PANE); b(0.05, 0.1, -0.03, 0.03, h + 0.5, h + 1.98, WHITE); b(0.05, 0.1, -0.45, 0.45, h + 1.2, h + 1.26, WHITE); if (shut) for (const q of [-0.98, 0.64]) b(0.2, 0.7, q, q + 0.34, h + 0.45, h + 2.05, shut); };
       // Barn shaped brick gable to S Street, with a chimney running up the middle.
@@ -101,7 +101,7 @@
       { const b = floor('The Courtyards'), br = ['#81503f', '#a08a7c']; for (const [y, dir] of [[661.68, NORTH], [645.86, SOUTH]]) front(b + 13.45, 1002.75, y, dir, 12.6, 0.02, 5.3, br, (d) => { d.rect(0, 0, 12.6, 0.3, '#d9cfb9'); d.win(5.6, 1.1, 1.4, 1.9, { arch: true, ring: 0.16, ringCol: '#d9cfb9', c: 2, r: 3, frame: '#f1efe8' }); d.cope('#d9d3c4', 0.22); });
         front(b, 974.18, 653.8, EAST, 6.3, 4.45, 0.02, br, (d) => { d.hole(1.5, 0, 3.3, 3.75); for (let i = 0; i <= 10; i++) { const a = (i * Math.PI) / 10; d.strut(3.15 + Math.cos(a) * 1.66, 2.1 + Math.sin(a) * 1.66, 3.15 + Math.cos(a) * 1.98, 2.1 + Math.sin(a) * 1.98, '#d9cdb8', 0.42); } d.rect(0, 0, 1.5, 0.5, '#c9bda6'); d.rect(4.8, 0, 1.5, 0.5, '#c9bda6'); d.rect(0, 4.1, 6.3, 0.35, '#efece2'); }, { flat: true }); }
 
-      beadle(); park(); gravel(); flush();
+      SC.fijiHouse(k, kit); beadle(); park(); gravel(); flush();
 
       // Beadle Center from 19th Street: glass in white bars, a weathered concrete frame with leaning beams, wide steps with brown rails.
       function beadle() {

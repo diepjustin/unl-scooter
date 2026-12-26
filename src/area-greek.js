@@ -66,7 +66,8 @@
     // Collects pieces given in map metres, with heights above one floor level.
     const site = (ax, ay, base) => { const parts = [], s = {
       base, box: (x0, x1, y0, y1, h0, h1, col) => parts.push([k.box(x1 - x0, h1 - h0, y1 - y0), col, k.at((x0 + x1) / 2 - ax, (h0 + h1) / 2, (y0 + y1) / 2 - ay)]),
-      face: (col, ...pts) => parts.push([poly(pts.map(([x, y, h]) => [x - ax, h, y - ay])), col, null]), rod: (x, y, h0, h1, r0, r1, col, n = 6) => parts.push([k.rod(r1, r0, h1 - h0, n), col, k.at(x - ax, (h0 + h1) / 2, y - ay)]),
+      face: (col, ...pts) => parts.push([poly(pts.map(([x, y, h]) => [x - ax, h, y - ay])), col, null]), pin: (x, y, h0, h1, r, col) => parts.push([new G.CylinderGeometry(r, r, h1 - h0, 3, 1, true), col, k.at(x - ax, (h0 + h1) / 2, y - ay)]), // a thin bar: three sides, no ends
+      rod: (x, y, h0, h1, r0, r1, col, n = 6) => parts.push([k.rod(r1, r0, h1 - h0, n), col, k.at(x - ax, (h0 + h1) / 2, y - ay)]),
       // A pitched roof over a rectangle; along: 'x' or 'y' is the way the ridge runs. ends are the colours of the two gables.
       roof(x0, y0, x1, y1, along, h, up, col, ends, o = 0.45) {
         const Y = along === 'y', [a0, a1, b0, b1] = Y ? [y0, y1, x0, x1] : [x0, x1, y0, y1], m = (b0 + b1) / 2, d = (o * up) / (m - b0), p = (a, b, z) => (Y ? [b, a, z] : [a, b, z]);
@@ -85,8 +86,8 @@
         const c = [[X0, Y0], [X1, Y0], [X1, Y1], [X0, Y1]], tops = wide ? [[A, B], [B], [B, A], [A]] : [[A], [A, B], [B], [B, A]]; for (let i = 0; i < 4; i++) { const p = c[i], q = c[(i + 1) % 4], t = tops[i]; s.face(col, [...p, h], [...q, h], ...t.slice().reverse().map((v) => [...v, T])); s.face(edge, [...p, h - 0.24], [...q, h - 0.24], [...q, h], [...p, h]); } s.face(edge, ...c.map((v) => [...v, h - 0.24])); },
       done: () => k.add(parts, ax, ay, 0, base - land.height(ax, ay)) }; return s; };
     // A brick front with a gable, drawn in metres: u from the left as you face it, z up from the floor.
-    const front = (base, x, y, dir, w, eave, up, [brick, mortar], draw, { flat = false, shape = null } = {}) => {
-      const H = eave + up, R = Math.min(80, 1000 / Math.max(w, H)), pw = Math.round(w * R), ph = Math.round(H * R);
+    const front = (base, x, y, dir, w, eave, up, [brick, mortar], draw, { flat = false, shape = null, px = 80 } = {}) => {
+      const H = eave + up, R = Math.min(px, 1000 / Math.max(w, H)), pw = Math.round(w * R), ph = Math.round(H * R);
       queue.push({ pw, ph, w, H, x, y, z: base + H / 2, dir, paint: (c) => {
         const Z = (z) => ph - z * R; c.save(); c.beginPath(); if (shape) shape.forEach(([u, z], i) => c[i ? 'lineTo' : 'moveTo'](u * R, Z(z))); else { c.moveTo(0, ph); c.lineTo(0, Z(eave)); c.lineTo(flat ? 0 : pw / 2, 0); c.lineTo(pw, flat ? 0 : Z(eave)); c.lineTo(pw, ph); } c.closePath(); c.clip();
         if (brick) { const s = (3.4 * R) / 256, tile = typeof brick === 'function' ? brick : W.brick(brick, mortar); c.save(); c.scale(s, s); for (let i = 0; i * 256 * s < pw; i++) for (let j = 0; j * 256 * s < ph; j++) { c.save(); c.translate(i * 256, j * 256); c.beginPath(); c.rect(0, 0, 256, 256); c.clip(); tile(c); c.restore(); } c.restore(); }
@@ -104,8 +105,13 @@
     };
     // Fronts are painted side by side on a few large sheets, so a whole street of them costs only a few draws.
     const flush = () => {
-      const S = 2048, GAP = 8, sheets = []; let on = null;
-      for (const f of queue.sort((a, b) => b.ph - a.ph)) { if (on && on.x + f.pw > S) { on.x = 0; on.y += on.row + GAP; on.row = 0; } if (!on || on.y + f.ph > S) { on = { x: 0, y: 0, row: 0, list: [] }; sheets.push(on); } on.list.push([f, on.x, on.y]); on.x += f.pw + GAP; on.row = Math.max(on.row, f.ph); on.h = on.y + on.row; }
+      const S = 2048, GAP = 8, sheets = [], rows = [];
+      // Tallest first, each into the first row with room left at its end, so the sheets stay small.
+      for (const f of queue.sort((a, b) => b.ph - a.ph)) {
+        let row = rows.find((r) => r.x + f.pw <= S);
+        if (!row) { let on = sheets.find((q) => q.h + GAP + f.ph <= S); if (!on) sheets.push(on = { h: -GAP, list: [] }); rows.push(row = { x: 0, y: on.h + GAP, on }); on.h = row.y + f.ph; }
+        row.on.list.push([f, row.x, row.y]); row.x += f.pw + GAP;
+      }
       for (const { list, h } of sheets) {
         const t = SC.canvasTexture(S, h, (c) => { for (const [f, x, y] of list) { c.save(); c.translate(x, y); c.beginPath(); c.rect(0, 0, f.pw, f.ph); c.clip(); f.paint(c); c.restore(); } }, false), pos = [], nor = [], uv = [], idx = [];
         for (const [f, x, y] of list) { const n = pos.length / 3, c = Math.cos(f.dir), q = Math.sin(f.dir); for (const [e, u] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { pos.push(f.x + e * q * f.w / 2, f.z + (u - 0.5) * f.H, f.y - e * c * f.w / 2); nor.push(c, 0, q); uv.push((x + (e > 0 ? f.pw : 0)) / S, 1 - (y + (u ? 0 : f.ph)) / h); } idx.push(n, n + 1, n + 2, n, n + 2, n + 3); }

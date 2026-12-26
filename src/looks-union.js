@@ -42,7 +42,7 @@
     'Pi Beta Phi': { k: 'blueshut', h: 8, trim: WHITE, roof: 'hip', rc: '#7b8088', loose: true, add: [['dormers'], ['chimneys', 13, '#9a6a52', [923, 913]], ['plate', 'w', 0.56, 0.62, 0, 2.6, 0.2, '#3c5f86']] },
     'Kappa Delta': { k: 'duskbrick', h: 9, trim: '#9a8a72', roof: 'gable', rc: '#55524c', loose: true, add: [['gable', 's', 12], ['tower', 957, 978.6, { w: 2, d: 1, h: 14.5, col: '#9a6a54' }]] },
     'Delta Gamma': { k: 'gothicbrick', g: 'beta', h: 9, trim: '#cfc3a9', roof: 'gable', rc: '#5c5f63', loose: true, add: [['dormers'], ['stairs', 's', { w: 3, n: 6, y: 1 }]] },
-    'Phi Gamma Delta': { k: 'claybuff', h: 8.6, roof: 'gable', rc: '#5d6068', loose: true, add: [['gable', 'n', 9]] },
+    'Phi Gamma Delta': { k: 'claybuff' }, // area-fiji.js shapes it
     'Alpha Tau Omega': { k: 'greystone', h: 10.6, trim: '#cbc1aa', rf: '#8f8a7d', add: [['box', 0.62, 2.8, '#b7ab94'], ['plate', 'n', 0.46, 0.54, 0, 2.7, 0.2, '#a3141f'], ['stairs', 'n', { w: 4, n: 5, y: 0.8 }]] },
     'Beta Theta Pi': { k: 'duskbrick', g: 'beta', h: 10, trim: '#e2dccc', roof: 'hip', rc: '#4a4846', loose: true, add: [['pilasters', 'n', { n: 7, w: 0.6, out: 0.25, y0: 4, col: '#c9bda4' }]] },
     'Theta Xi': { k: 'whitebrick', h: 7.6, roof: 'hip', rc: '#6e6e70', loose: true, add: [['canopy', 'n', { w: 5, out: 1.4, y: 3.7, th: 0.15, col: '#1f2123' }]] },
