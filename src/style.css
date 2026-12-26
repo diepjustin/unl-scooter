@@ -45,6 +45,13 @@ kbd{display:inline-block;min-width:1.8em;padding:4px 7px 0;margin-right:4px;bord
 summary{cursor:pointer;width:max-content;max-width:100%;padding:3px 0}
 
 #hud>*{position:fixed}
+/* The warning for a walk-only zone runs the full width of the top, and everything else at the top moves down under it. */
+#hud.nogo{--top:calc(var(--bar) + 12px)}
+#nogo{top:0;left:0;right:0;display:flex;align-items:center;justify-content:center;gap:clamp(12px,2vw,24px);padding:calc(env(safe-area-inset-top,0px) + 14px) var(--pad) 14px;background:var(--red);color:#fff;box-shadow:inset 0 -5px var(--red),inset 0 -8px #fff,0 6px 18px rgba(30,20,15,.35);pointer-events:none;animation:drop .28s ease-out}
+#nogo svg{flex:none;width:clamp(58px,8vw,92px)}#nogo p{margin:0}
+#nogo strong{display:block;font-weight:900;font-size:clamp(2rem,6vw,4rem);line-height:.95;text-transform:uppercase;padding-top:.12em}
+#nogo span{display:block;font-weight:700;font-size:clamp(1rem,1.7vw,1.3rem);line-height:1.2;text-wrap:balance}
+@keyframes drop{from{transform:translateY(-100%)}}@media(prefers-reduced-motion:reduce){#nogo{animation:none}}
 .corner{top:var(--top);left:var(--pad)}
 .dest{width:max-content;padding:17px 23px 12px;max-width:min(21rem,54vw)}
 .dest strong{display:block;font-weight:900;font-size:clamp(1.25rem,3vw,1.7rem);line-height:1.05}
@@ -249,6 +256,7 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--red);cursor
 @media(max-width:47.5em){.roam .dest span{-webkit-line-clamp:3}}
 /* The smallest phones: the whole report fits, and the stick clears the buttons. */
 @media(max-width:47.5em) and (max-height:44em) and (min-height:35.01em){.roam .end{padding:22px 22px 18px;gap:8px}.roam #ePeople{gap:1px}.roam #ePeople li{padding-top:3px;line-height:1.2}.today li{padding:4px 0 1px;line-height:1.2}}
+@media(max-width:23em){#nogo{gap:10px;padding-block:calc(env(safe-area-inset-top,0px) + 10px) 13px}#nogo svg{width:46px}#nogo strong{font-size:1.75rem}#nogo span{font-size:.95rem}}
 @media(max-width:21.5em){#stick{left:var(--pad);width:112px;height:112px}}
 
 /* A wide, low window: three halls to a row, so that none is cut off. */
@@ -264,9 +272,9 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--red);cursor
 .where{display:contents}.side{grid-area:3/1/5/2;max-height:none}#pMap{grid-area:1/2/4/3}.choose .go{grid-area:4/2}.choose .go .main{flex:1;font-size:1rem;min-height:48px;padding-inline:6px}
 #bMap{display:none}.phone{max-height:calc(100vh - 20px);border-width:6px;border-radius:24px}.next{padding:22px 26px 20px}
 .dest{padding:14px 18px 9px;max-width:14.6rem}.dest strong{font-size:1.15rem}.clock{padding:13px 18px 8px}.clock strong{font-size:2rem}
-#hud .mid,#hud.drop .mid{left:calc(var(--beside,240px) + 12px);right:calc(var(--pad) + 10.6rem + 104px);width:auto;translate:none;top:12px}.touch #warn{top:calc(var(--under,90px) + 60px)}.way{display:flex;align-items:center;gap:8px;min-height:0}.way svg{width:40px;height:40px}.roam #hud:not(.errand) .way{display:none}
+#hud .mid,#hud.drop .mid{left:calc(var(--beside,240px) + 12px);right:calc(var(--pad) + 10.6rem + 104px);width:auto;translate:none;top:calc(var(--bar,0px) + 12px)}#nogo{padding-block:6px 11px}#nogo svg{width:46px}#nogo strong{font-size:1.7rem}#nogo span{font-size:.95rem}.touch #warn{top:calc(var(--under,90px) + 60px)}.way{display:flex;align-items:center;gap:8px;min-height:0}.way svg{width:40px;height:40px}.roam #hud:not(.errand) .way{display:none}
 body:not(.touch) #hud .mid{left:50%;right:auto;translate:-50% 0;width:var(--room)}body:not(.touch) #hud.drop .mid{top:calc(var(--under) + 6px);width:min(24rem,calc(100vw - 2*var(--pad)))}
-#mini{width:130px;height:130px}.touch #mini{top:16px;right:calc(var(--pad) + 10.6rem);width:92px;height:92px}.touch #pause{margin-top:8px}
+#mini{width:130px;height:130px}.touch #mini{top:calc(var(--bar,0px) + 16px);right:calc(var(--pad) + 10.6rem);width:92px;height:92px}.touch #pause{margin-top:8px}
 .touch #mapWrap{inset:10px;z-index:2}.touch #mapWrap.beside{left:auto;width:46vw}
 .talk{width:min(46rem,100%);padding:18px 24px 16px}.talk h2{font-size:1.3rem}.talk #sWho{font-size:.875rem}blockquote{font-size:1.05rem;padding:4px 0 8px}#sPick{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#sPick button{min-height:48px;padding:6px 6px 3px}#sPick small{display:block;padding:1px 0 0}
 .slip{padding:20px 26px 18px;gap:8px}#paused .slip,#settings .slip{width:min(40rem,94vw)}#settings .slip{padding-block:18px 14px;gap:4px}#settings h2{font-size:1.4rem}#settings button.main,#paused button{min-height:44px}#oRest{gap:4px 20px;grid-template-columns:1fr 1fr}#oRest .opt{grid-template-columns:minmax(0,1fr);gap:0}#oRest .opt>span{line-height:1.3}.picks button{min-height:40px}.end{padding:22px 28px 20px;gap:8px}.roam .end{grid-template-columns:1fr 1fr;gap:6px 28px;align-items:start}.roam .end>*{grid-column:1/-1}.roam .end>h2{grid-area:1/1;font-size:1.75rem}.roam .end>#eText{grid-area:1/2;align-self:center}.roam #eToday{grid-area:2/1}.roam #ePeople{grid-area:2/2;gap:1px}.roam #ePeople li{padding-top:3px;line-height:1.2}

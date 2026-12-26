@@ -383,17 +383,24 @@
     taught += dt; const all = g.walk ? WALKING : HINTS; if (!set.hints) { if (hint) unhint(); return; }
     // The zone will not wait for its turn. Once you are in it, its own sign says the same.
     const urgent = !g.walk && g.style !== 'roam' && !learnt('off') && (tries.off || 0) < 2 && toastT <= 0 && zoneNear(); if (urgent && hint !== 'off' && hint !== 'go') unhint();
-    if (hint === 'off' && g.zone) { tries.off = (tries.off || 0) + 1; unhint(3); }
+    if (hint === 'off' && g.zone && g.style !== 'roam') { tries.off = (tries.off || 0) + 1; unhint(3); }
     if (hint && hint !== 'done') { if (!all[hint]) unhint(); else if (hint !== 'go' && (shown += dt) > 7) { tries[hint] = (tries[hint] || 0) + 1; unhint(3); } return; }
-    if ((rest -= dt) > 0) return; if (hint) unhint(0.6); if (rest > 0 || toastT > 0 || !$('zone').hidden || mapOpen) return;
+    if ((rest -= dt) > 0) return; if (hint) unhint(0.6); if (rest > 0 || toastT > 0 || !$('zone').hidden || !$('nogo').hidden || mapOpen) return;
     const k = urgent ? 'off' : Object.keys(all).find((q) => !learnt(q) && (tries[q] || 0) < 2 && all[q][3]()); if (!k) return;
     const [key, does, tap] = all[k], say = k === 'bell' && g.style === 'roam' && !BELLS.has(g.kind) ? does.replace('Ring', 'Shout') : does; hint = k; shown = 0; if (touchy) ring(BUTTON[k] || (k === 'go' || k === 'turn' || k === 'brake' ? 'stick' : ''));
     $('hint').className = BUTTON[k] ? 'by' : ''; $('hint').replaceChildren(make('span', '', ...(touchy ? [k === 'bell' ? tap.replace('Bell', $('tBell').textContent) : tap] : [...key.split(' ').map((q) => make('kbd', '', q)), say])));
   }
+  // The big warning across the top while you ride in a walk-only zone. It stays a moment after you leave, so that riding along the edge does not make it blink. The other signs move down to make room.
+  let nogoT = 0;
+  function nogo(dt) {
+    const on = g.zone && !g.walk && !g.me.off, was = !$('nogo').hidden; nogoT = g.scene || mapOpen ? 0 : on ? 0.8 : nogoT - dt; const now = nogoT > 0; if (now === was) return;
+    if (now) { $('nogo').querySelector('span').textContent = `Pedestrian Priority Zone. ${g.style === 'roam' ? 'Riders should be walking here.' : `${touchy ? 'Tap Walk' : 'Press E'} to get off and walk.`}`; if (g.style === 'roam') snd.play('zone', {}); buzz([70, 60, 70]); }
+    $('nogo').hidden = !now; $('hud').style.setProperty('--bar', `${now ? $('nogo').offsetHeight : 0}px`); $('hud').classList.toggle('nogo', now); place();
+  }
   // Writes on a sign only when the words change: writing the same ones again has the browser lay the page out for nothing.
   const write = (id, text, as = 'textContent') => { const el = $(id); text = String(text); if (el[as] !== text) el[as] = text; };
   function hud(dt) {
-    $('hBoost').value = g.battery; if (touchy) $('tBoost').style.setProperty('--b', `${Math.round(g.battery)}%`); hints(dt);
+    $('hBoost').value = g.battery; if (touchy) $('tBoost').style.setProperty('--b', `${Math.round(g.battery)}%`); hints(dt); nogo(dt);
     if (g.style === 'roam') {
       const R = g.roam, m = Math.min(5, R.chain + 1), e = g.errand; $('hud').classList.toggle('errand', !!e);
       write('hName', e ? e.to.label : SC.RIDES[g.kind].name); write('hCourse', e ? `${Math.ceil(e.left)} s left. ${e.load}` : SC.nextToday(g) || `${g.stamps.size} of ${map.dests.length} halls stamped`); if (e) { arrow(); if (e.left < 10 && !e.told) { e.told = true; toast('Ten seconds left on this errand', 2.4, 2); } }
@@ -404,13 +411,14 @@
     $('hClock').className = `clock sign${late ? ' late' : t < 10 ? ' low' : ''}`; const when = late ? 'You are late' : t < 10 ? 'Hurry' : `${g.dest().at} class`; if ($('hWhen').textContent !== when) $('hWhen').textContent = when;
     arrow();
     const w = g.walk && !g.scene && !g.look && g.threat; $('warn').hidden = !w; if (w) { $('warn').className = `${w.at < 0 ? 'left' : 'right'}${w.t < 1 ? ' now' : ''}`; const n = SC.WHEELS[w.kind].name; $('warn').lastChild.textContent = `${n[0].toUpperCase()}${n.slice(1)}${w.behind ? ' behind you' : ''}`; }
-    const z = (!g.walk || g.style === 'foot') && !g.scene && g.zone; $('zone').hidden = !z; $('zone').classList.toggle('ok', g.me.off || g.walk); $('tWalk').textContent = g.me.off ? 'Ride' : 'Walk';
-    const say = g.walk ? 'Pedestrian Priority Zone\nRiders should be walking here' : g.me.off ? 'Pedestrian Priority Zone' : `Pedestrian Priority Zone\n${touchy ? 'Tap Walk' : 'Press E'} to get off and walk`; if ($('zone').textContent !== say) $('zone').textContent = say;
+    const z = (!g.walk || g.style === 'foot') && !g.scene && g.zone; $('zone').hidden = !z || !(g.me.off || g.walk); $('zone').classList.toggle('ok', g.me.off || g.walk); $('tWalk').textContent = g.me.off ? 'Ride' : 'Walk';
+    const say = g.walk ? 'Pedestrian Priority Zone\nRiders should be walking here' : 'Pedestrian Priority Zone'; if ($('zone').textContent !== say) $('zone').textContent = say;
     if (!z && g.me.off && !g.walk && toastT <= 0) toast(`Out of the zone. ${touchy ? 'Tap Ride' : 'Press E'} to ride.`, 0.4, 0);
   }
 
   // Long names make the corner sign taller and wider, so what sits beside and under it is placed by measuring.
   function place() {
+    if (!$('nogo').hidden) $('hud').style.setProperty('--bar', `${$('nogo').offsetHeight}px`);
     const d = document.querySelector('.dest').getBoundingClientRect(), c = $('hClock').getBoundingClientRect(), H = $('hud'); if (!d.width || !c.width) return;
     const room = Math.floor(2 * Math.min(innerWidth / 2 - d.right, c.left - innerWidth / 2) - 24), S = H.style;
     S.setProperty('--under', `${Math.ceil(Math.max(d.bottom, c.bottom))}px`); S.setProperty('--beside', `${Math.ceil(d.right)}px`); S.setProperty('--room', `${room}px`); $('mapWrap').style.setProperty('--under', `${Math.ceil(Math.max(d.bottom, c.bottom))}px`); H.classList.toggle('drop', room < 250);

@@ -111,6 +111,14 @@ test('priority zones: walking is fine, riding is counted, and repeat trouble bri
   g.rules.zone = 0; g.hits = [hit(0), hit(0)]; assert.equal(g.watched(), false); g.day = 1; assert.equal(g.watched(), true);
 });
 
+test('Free Roam: the game knows when you ride into a walk-only zone, and it costs nothing', () => {
+  for (const map of Object.values(CAMPUSES)) for (const { b } of map.zones) {
+    const g = SC.makeGame(map, 2); g.freeRoam(map.homes[0].n, 'scooter'); Object.assign(g.traffic, { wantPeds: 0, wantCars: 0, wantRiders: 0 }); g.traffic.reset(g.me);
+    const at = (x, y) => { Object.assign(g.me, { x, y, v: 0, vx: 0, vy: 0 }); g.step(DT, { x: 0, y: 0 }); return g.zone; };
+    assert.ok(at((b[0] + b[2]) / 2, (b[1] + b[3]) / 2), map.id); assert.equal(at((b[0] + b[2]) / 2, b[1] - 60), null); assert.equal(g.rules.zone, 0); assert.equal(g.roam.score, 0);
+  }
+});
+
 test('passing closer than three feet is counted, and never rewarded', () => {
   const pass = (gap) => {
     const g = SC.makeGame(CAMPUS, 2); g.newWeek(); g.go(); g.traffic.wantPeds = 1; g.traffic.wantCars = 0; g.traffic.reset(g.me);

@@ -277,7 +277,7 @@
       }
       if (!g.walk) for (const r of traffic.riders) if (!r.walking && !(r.down > 0) && me.safe <= 0 && Math.hypot(r.x - me.x, r.y - me.y) < 0.95) { r.down = 2; if (free) g.bump('rider'); tumble(1.2, 'riders', r.kind); }
         else if (free && speed > 4.5 && !(r.down > 0) && me.down <= 0) { const dx = r.x - me.x, dy = r.y - me.y, d = Math.hypot(dx, dy); if (d < 1.7 && dx * me.vx + dy * me.vy < 0 && g.near(r, Math.cos(r.dir) * (r.now || 0), Math.sin(r.dir) * (r.now || 0))) g.pass('rider', d - 0.25, r); }
-      if (!free) policy(dt, surf, foot, speed);
+      if (free) g.zone = world.zoneAt(me.x, me.y); else policy(dt, surf, foot, speed);
       for (const car of traffic.cars) {
         if (!traffic.touches(car, me.x, me.y, R)) {
           // Close enough to feel it go by.

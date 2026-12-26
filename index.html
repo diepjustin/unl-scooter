@@ -26,6 +26,7 @@ if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch'
 </script>
 
 <div id="hud" hidden>
+  <div id="nogo" role="alert" hidden><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="#fff"/><path d="M58 24h9l7 41M67 65H33M30 65a7 7 0 1 0 .1 0M75 65a7 7 0 1 0 .1 0" fill="none" stroke="#1d1a19" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 21 79 79" stroke="#b5121f" stroke-width="10"/><circle cx="50" cy="50" r="41" fill="none" stroke="#b5121f" stroke-width="10"/></svg><p><strong>No ride zone</strong><span></span></p></div>
   <div class="corner"><div class="dest sign"><strong id="hName"></strong><span id="hCourse"></span></div>
     <button id="pause" class="round" aria-label="Pause"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h3.4v14H5zM11.6 3H15v14h-3.4z"/></svg></button></div>
   <div class="mid">
