@@ -89,11 +89,11 @@
         const map = SC.canvasTexture(2048, H, draw, false), over = up > 0 && { depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 };
         const m = (over ? SC.drape(s, land) : s).mesh(new G.MeshLambertMaterial({ map, vertexColors: true, emissive: new G.Color(lit, lit, lit), emissiveMap: map, ...over })); m.receiveShadow = true; if (over) m.renderOrder = -24.5; else m.position.y = base; scene.add(m);
       };
-      flat((c, w, h) => { r(c, '#c0aa8c', 0, 0, w, h); const q = SC.rng(7); for (let i = 0; i < 500; i++) r(c, `rgba(${q() < 0.5 ? '150,128,100' : '222,204,176'},.05)`, q() * w, q() * h, 60 + q() * 160, 20 + q() * 60); pools(c, 3.4, '255,244,222'); joints(c, 'rgba(82,68,52,.6)', true);
+      flat(function* (c, w, h) { r(c, '#c0aa8c', 0, 0, w, h); const q = SC.rng(7); for (let i = 0; i < 500; i++) r(c, `rgba(${q() < 0.5 ? '150,128,100' : '222,204,176'},.05)`, q() * w, q() * h, 60 + q() * 160, 20 + q() * 60); yield; pools(c, 3.4, '255,244,222'); yield; joints(c, 'rgba(82,68,52,.6)', true);
         for (let i = 0; i < 12; i++) for (let j = 0; j < 9; j++) { c.fillStyle = (i + j) % 3 ? '#a89578' : '#fff6e2'; c.beginPath(); c.arc(px(497.6 + i * 3.18), py(841 + j * 3.1), 5, 0, 6.3); c.fill(); } }, CEIL, -1, 0.36);
       // Floor: pebbles set in tan concrete, sawn joints, and strips of red and blue-grey brick from column to column.
-      flat((c, w, h) => {
-        r(c, '#ab9478', 0, 0, w, h); const q = SC.rng(19); for (let i = 0; i < 90000; i++) r(c, ['#c4ae90', '#8f795f', '#b9a184', '#7c6852', '#d0bd9f'][(q() * 5) | 0], q() * w, q() * h, 1.8, 1.8); joints(c, 'rgba(70,56,42,.55)', false);
+      flat(function* (c, w, h) {
+        r(c, '#ab9478', 0, 0, w, h); const q = SC.rng(19); for (let i = 0; i < 90000; i++) { r(c, ['#c4ae90', '#8f795f', '#b9a184', '#7c6852', '#d0bd9f'][(q() * 5) | 0], q() * w, q() * h, 1.8, 1.8); if (i % 5000 === 4999) yield; } joints(c, 'rgba(70,56,42,.55)', false);
         const course = (x0, y0, x1, y1) => { const across = x1 - x0 > y1 - y0, n = Math.round((across ? x1 - x0 : y1 - y0) / 0.12); r(c, '#6e5648', px(x0), py(y0), (x1 - x0) * Q, (y1 - y0) * Q); for (let i = 0; i < n; i++) for (const o of [0, 0.21]) { const col = ['#a45a42', '#8e4c3a', '#b0684e', '#7a5a52', '#73737a'][(q() * 5) | 0]; if (across) r(c, col, px(x0 + i * 0.12), py(y0 + o), 0.105 * Q, 0.195 * Q); else r(c, col, px(x0 + o), py(y0 + i * 0.12), 0.195 * Q, 0.105 * Q); } };
         for (const y of [COLY[0], COLY[1], COLY[2]]) course(X0, y - 0.21, X1, y + 0.21); for (const x of COLX.slice(1, 5)) course(x - 0.21, Y0, x + 0.21, GLASS); r(c, '#a9a298', px(PORCH[0] - 0.6), py(NY), (PORCH[1] - PORCH[0] + 1.2) * Q, (839.5 - NY) * Q);
         for (const [x, y] of [[526, 845.2], [527.9, 844.6]]) { c.fillStyle = '#6b655c'; c.beginPath(); c.arc(px(x), py(y), 0.38 * Q, 0, 6.3); c.fill(); c.strokeStyle = '#8f887c'; c.lineWidth = 3; c.stroke(); } pools(c, 4, '255,240,212');

@@ -5,16 +5,18 @@
   // The same picture then takes far fewer draws, and the graphics chip works out each corner once and skips the patches out of view.
   // Left alone: anything see-through that is not laid flat on the ground, hidden, named, with parts of its own, or marked userData.moves.
   const FULL = 6000, SMALL = 90; // Triangles that make a patch worth cutting in two, and how many metres across it must be.
-  async function join(scene, rest) {
-    const T = THREE, sets = new Map(), N = new T.Matrix3(), shared = new Map(), uses = new Map(), arrays = (o) => Object.values(o.geometry.attributes).map((a) => a.array); scene.updateMatrixWorld(true);
-    scene.traverse((o) => { if (o.geometry) for (const a of arrays(o)) if (a) uses.set(a.buffer, (uses.get(a.buffer) || 0) + 1); });
-    // Plain coloured materials that differ only in colour become one, with the colour kept at each corner.
-    const same = (m) => {
+  // Plain coloured materials that differ only in colour become one, with the colour kept at each corner.
+  const makeSame = () => { const shared = new Map(); return (m) => {
       if ((m.type !== 'MeshLambertMaterial' && m.type !== 'MeshPhongMaterial') || m.map || m.emissiveMap || m.bumpMap || m.alphaMap || m.transparent || m.stencilWrite || Object.keys(m.userData).length || Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile') || m.emissive.getHex()) return m;
-      const key = [m.type, m.side, m.shininess, m.specular && m.specular.getHex(), m.fog, m.depthWrite, m.depthTest, m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits, m.flatShading, m.shadowSide, m.opacity, m.wireframe, m.toneMapped].join(); if (!shared.has(key)) { const c = m.clone(); c.color.set(0xffffff); c.vertexColors = true; shared.set(key, c); } return shared.get(key);
-    };
+      const key = [m.type, m.side, m.shininess, m.specular && m.specular.getHex(), m.fog, m.depthWrite, m.depthTest, m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits, m.flatShading, m.shadowSide, m.opacity, m.wireframe, m.toneMapped].join(); if (!shared.has(key)) { const c = m.clone(); c.color.set(0xffffff); c.vertexColors = true; c.map = SC.whiteMap(); shared.set(key, c); } return shared.get(key);
+    }; };
+  // Can this be joined with its neighbours?
+  const fits = (o) => { const m = o.material, g = o.geometry; return !(!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(m) || (m.transparent && !(o.renderOrder < 0 && !m.depthWrite)) || m.isShaderMaterial || !m.visible || !o.visible || o.name || o.children.length || Object.keys(o.userData).length || Object.prototype.hasOwnProperty.call(o, 'onBeforeRender') || o.customDepthMaterial || !g.attributes.position || !g.attributes.normal || g.isInstancedBufferGeometry || Object.keys(g.morphAttributes).length || o.matrixWorld.determinant() <= 0); };
+  async function join(scene, same, rest) {
+    const T = THREE, sets = new Map(), going = [], N = new T.Matrix3(), uses = new Map(), arrays = (o) => Object.values(o.geometry.attributes).map((a) => a.array); scene.updateMatrixWorld(true);
+    scene.traverse((o) => { if (o.geometry) for (const a of arrays(o)) if (a) uses.set(a.buffer, (uses.get(a.buffer) || 0) + 1); });
     scene.traverse((o) => {
-      const m = o.material, g = o.geometry; if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(m) || (m.transparent && !(o.renderOrder < 0 && !m.depthWrite)) || m.isShaderMaterial || !m.visible || !o.visible || o.name || o.children.length || Object.keys(o.userData).length || Object.prototype.hasOwnProperty.call(o, 'onBeforeRender') || o.customDepthMaterial || !g.attributes.position || !g.attributes.normal || g.isInstancedBufferGeometry || Object.keys(g.morphAttributes).length || o.matrixWorld.determinant() <= 0) return;
+      const m = o.material, g = o.geometry; if (!fits(o)) return;
       const mat = same(m), names = Object.keys(g.attributes).filter((k) => mat === m || (k !== 'uv' && k !== 'uv2' && k !== 'color')).sort(), key = [mat.uuid, o.renderOrder, o.castShadow, o.receiveShadow, o.layers.mask, ...names.map((k) => { const a = g.attributes[k]; return k + a.itemSize + a.array.constructor.name + a.normalized; })].join(); if (!sets.has(key)) sets.set(key, { mat, list: [], kinds: names.map((k) => { const a = g.attributes[k]; return [k, a.itemSize, a.array.constructor, a.normalized]; }), tint: mat !== m }); sets.get(key).list.push(o);
     });
     for (const { mat, list, kinds, tint } of sets.values()) {
@@ -27,15 +29,18 @@
       // Cuts a patch across its longer side until it is small enough.
       const cut = async (from, to) => {
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = from; i < to; i++) { const q = order[i]; x0 = Math.min(x0, mx[q]); x1 = Math.max(x1, mx[q]); z0 = Math.min(z0, mz[q]); z1 = Math.max(z1, mz[q]); }
-        const long = Math.max(x1 - x0, z1 - z0); if (to - from < FULL || long < SMALL) { weld(scene, list, mat, kinds, tint, a, N, who, tri, order, from, to); return SC.turn(); }
+        const long = Math.max(x1 - x0, z1 - z0); if (to - from < FULL || long < SMALL) { going.push(weld(scene, list, mat, kinds, tint, a, N, who, tri, order, from, to)); while (!SC.painter.room()) await SC.painter.next(); return SC.turn(); }
         const by = x1 - x0 > z1 - z0 ? mx : mz, mid = (by === mx ? x0 + x1 : z0 + z1) / 2, left = [], right = []; for (let i = from; i < to; i++) (by[order[i]] < mid ? left : right).push(order[i]); order.set(left, from); order.set(right, from + left.length); await cut(from, from + left.length); await cut(from + left.length, to);
       };
       if (n) await cut(0, n); SC.free(who, tri, mx, mz, order); for (const o of list) { o.parent.remove(o); if (o.geometry.loose) SC.free(...arrays(o).filter((a) => uses.get(a.buffer) === 1)); } list.length = 0; if (n > 60000) await rest(); await SC.turn();
     }
+    await Promise.all(going);
     // What is left standing still need not have its place worked out again every frame.
     scene.traverse((o) => { if (o.isMesh && !o.material.transparent && !o.material.isShaderMaterial && !o.name && !Object.keys(o.userData).length) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
   }
-  // One patch: its triangles, each corner kept once.
+  // Stands out here on its own, because a function made inside weld would keep hold of all weld worked with.
+  function letGo() { this.array = null; }
+  // One patch: its triangles, each corner kept once. Resolves when it has its shape.
   function weld(scene, list, mat, kinds, tint, a, N, who, tri, order, begin, end) {
     const T = THREE, wide = kinds.reduce((n, k) => n + k[1], 0), count = (end - begin) * 3, v = new Float32Array(count * wide), white = [1, 1, 1], many = kinds.length, sizes = kinds.map((k) => k[1]), src = new Array(many), jobs = kinds.map(([k]) => (k === 'position' ? 1 : k === 'normal' ? 2 : tint && k === 'color' ? 3 : 0)); let w = 0, last = -1, I, e, f, tone;
     for (let q = begin; q < end; q++) {
@@ -52,12 +57,13 @@
         }
       }
     }
-    const { used, index } = SC.corners(v, count, wide, SC.stepsOf(kinds)), g = new T.BufferGeometry(); w = 0;
-    for (const [k, s, Kind, norm] of kinds) { const out = new Kind(used * s); for (let i = 0; i < used; i++) for (let j = 0; j < s; j++) out[i * s + j] = v[i * wide + w + j]; g.setAttribute(k, new T.BufferAttribute(out, s, norm)); w += s; }
-    SC.free(v);
-    // Sight lines need only the places of the corners. On a phone the rest is let go once the graphics chip has it.
-    if (SC.lite) for (const k in g.attributes) if (k !== 'position') g.attributes[k].onUpload(function () { this.array = null; });
-    g.setIndex(index); const m = new T.Mesh(g, mat); Object.assign(m, { renderOrder: a.renderOrder, castShadow: a.castShadow, receiveShadow: a.receiveShadow }); m.layers.mask = a.layers.mask; scene.add(m);
+    const g = new T.BufferGeometry(), m = new T.Mesh(g, mat); Object.assign(m, { renderOrder: a.renderOrder, castShadow: a.castShadow, receiveShadow: a.receiveShadow }); m.layers.mask = a.layers.mask; scene.add(m);
+    return new Promise((done) => SC.painter.weld({ v, count, kinds: kinds.map(([, s, Kind]) => [s, Kind.name]), steps: SC.stepsOf(kinds) }, ({ lists, index }) => {
+      kinds.forEach(([k, s, , norm], i) => g.setAttribute(k, new T.BufferAttribute(lists[i], s, norm))); g.setIndex(new T.BufferAttribute(index, 1));
+      // Sight lines need only the places of the corners. On a phone the rest is let go once the graphics chip has it.
+      if (SC.lite) for (const k in g.attributes) if (k !== 'position') g.attributes[k].onUpload(letGo);
+      done();
+    }));
   }
 
   // What campus buildings hide. Looking out from the eye, every direction keeps how steep a look must be to clear the walls that stand within each distance.
@@ -163,16 +169,16 @@
     for (const [l, half, size, bias, lift] of [[sun, reach, texels, -0.0003, 0.05], [close, NEAR, fine, -0.00005, 0.018]]) { const s = l.shadow; s.mapSize.set(size, size); Object.assign(s.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 420 }); s.bias = bias; s.normalBias = lift; s.radius = half * 2; s.autoUpdate = false; }
     const aimSun = (l, x, z, half, size) => { const step = (half * 2) / size, sx = Math.round(x / step) * step, sz = Math.round(z / step) * step, sy = Math.round(rise(x, z)); l.target.position.set(sx, sy, sz); l.position.set(sx + S.dir[0] * 210, sy + S.dir[1] * 210, sz + S.dir[2] * 210); l.target.updateMatrixWorld(); l.updateMatrixWorld(); l.shadow.needsUpdate = true; };
 
-    // Hands every shader made so far to the browser in one go, after each stage of building. It then works on them side by side while the rest is built,
-    // where asking after each in turn would hold up the first picture by some seconds. Three.js wants each one's list of settings straight away,
-    // which would mean waiting for it, so it is told there are none, and asks again when the shader is first drawn with.
-    const ctx = gl.getContext(), known = new Set(); let handing = false; SC.laySkyMap(); gl.debug.checkShaderErrors = false;
-    const ready = () => {
-      handing = true; const ask = ctx.getProgramParameter; ctx.getProgramParameter = (p, k) => (k === ctx.ACTIVE_UNIFORMS ? 0 : ask.call(ctx, p, k)); try { gl.compile(scene, cam); } finally { delete ctx.getProgramParameter; handing = false; }
-      for (const p of gl.info.programs) { if (known.has(p)) continue; known.add(p); const none = p.getUniforms(), List = none.constructor; p.getUniforms = () => { if (handing) return none; const list = new List(ctx, p.program); p.getUniforms = () => list; return list; }; }
-      scene.traverse((o) => { for (const m of [].concat(o.material || [])) gl.properties.get(m).currentProgram = undefined; });
+    // Shaders are got ready as each stage of building is done (src/warm.js).
+    const same = makeSame(), warmer = SC.makeWarmer(gl, scene, cam, [fill, sun, close], (o) => (fits(o) ? same(o.material) : o.material)); SC.laySkyMap();
+    // On a computer, pictures go to the graphics chip one at a time as each stage is done. All at once in the first frame, they would hold up the page for a second or more. (On a phone, SC.letGo sees to it.)
+    const sent = new Set(), send = async () => {
+      if (SC.lite) return; const found = new Set(), look = (t) => { if (t && t.isTexture && !sent.has(t) && t.version > 0 && t.image && t.image.width > 64) found.add(t); };
+      scene.traverse((o) => { for (const m of [].concat(o.material || [])) { for (const k of ['map', 'emissiveMap', 'relief']) look(m[k]); for (const u of Object.values(gl.properties.get(m).uniforms || {})) look(u && u.value); } });
+      for (const t of found) { sent.add(t); gl.initTexture(t); await SC.turn(); }
     };
-    const rise = world.land.stand, rest = () => SC.lite && SC.breath(), land = await SC.buildScene(map, scene, world), _0 = ready(), _3 = await rest(), _a = await SC.turn(0.7), trees = await SC.buildTrees(world, scene), _b = await SC.turn(0.76), _ = await SC.buildFurniture(world, scene), _1 = ready(), _c = await SC.turn(0.82), jets = SC.buildLandmarks(map, scene, world.land), _4 = await rest(), _d = await SC.turn(), _2 = await join(scene, rest), _5 = await rest(), _6 = SC.sendOff(), fixed = scene.children.length, people = SC.makePeople(scene, world.land), patches = SC.makePatches(scene, world.land), movers = scene.children.slice(fixed), cover = makeCover(SC.hides || []), hide = makeHiding(scene, gl, cover, trees, close, rise); SC.hidden = (cam, ...box) => cover.at(cam.position) && cover.hides(...box);
+    SC.warm = () => { warmer.add(); return send(); }; // paints: pictures still to be painted (src/later.js).
+    const rise = world.land.stand, rest = () => SC.lite && SC.breath(), paints = [], land = await SC.buildScene(map, scene, world, paints), _0 = await SC.warm(), _3 = await rest(), _a = await SC.turn(0.7), trees = await SC.buildTrees(world, scene), _b = await SC.turn(0.76), _ = await SC.buildFurniture(world, scene), _1 = await SC.warm(), _c = await SC.turn(0.82), jets = SC.buildLandmarks(map, scene, world.land), _4 = await rest(), later = SC.makeLater(paints, scene), _d = await SC.turn(), _2 = await join(scene, same, rest), _5 = await rest(), _6 = SC.sendOff(), fixed = scene.children.length, people = SC.makePeople(scene, world.land), patches = SC.makePatches(scene, world.land), movers = scene.children.slice(fixed), cover = makeCover(SC.hides || []), hide = makeHiding(scene, gl, cover, trees, close, rise); SC.hidden = (cam, ...box) => cover.at(cam.position) && cover.hides(...box);
 
     // A soft column of light over the door you need.
     const beamTex = SC.canvasTexture(4, 128, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,.85)'); c.fillStyle = g; c.fillRect(0, 0, w, h); }, false);
@@ -264,7 +270,7 @@
       const fov = (cam.aspect < 0.8 ? 72 : 60) + (calm || g.mode !== 'ride' ? 0 : Math.min(18, Math.max(0, me.v - 4) * 0.8) + (me.boost ? 5 : 0)); cam.fov += (fov - cam.fov) * (f === 1 ? 1 : Math.min(1, dt * 5)); cam.updateProjectionMatrix();
     }
 
-    const best = Math.min(devicePixelRatio || 1, 1.5); let ratio = best, w = 0, h = 0, plain = false;
+    const best = Math.min(devicePixelRatio || 1, 1.5); let ratio = best, w = 0, h = 0, plain = false, skip = 0, bound = null;
     // Keeps the picture steady on a slower machine. Two things can be given up a little at a time: work for the processor (0 to 3) and for the graphics chip (0 to 8).
     // Whichever is holding things up goes first, and a blurred picture is no help to a slow processor. When all has run well for a while, one step is taken back; if that proves too much, the next try waits longer.
     // Phones begin part way down, and work their way up if they can.
@@ -285,18 +291,22 @@
     }
     function resize() { w = canvas.clientWidth || innerWidth; h = canvas.clientHeight || innerHeight; gl.setPixelRatio(ratio); gl.setSize(w, h, false); if (SC.leafWide) SC.leafWide.value = w * ratio; SC.skyLight.lens.value.set(w * ratio, h * ratio, 0.25, 0.012); cam.aspect = w / h; cam.updateProjectionMatrix(); }
     resize(); addEventListener('resize', resize);
-    setSky('clear'); ready();
+    setSky('clear'); warmer.add();
 
-    await SC.turn(0.95); SC.sendOff(); await SC.painter.settled(SC.breath); SC.painter.rest();
+    await SC.turn(0.95); SC.warm = null; SC.sendOff(); await later.near([map.view], 110); await SC.painter.settled(SC.breath); await send(); await warmer.done();
     return {
-      cut() { snap = true; }, gl, cam, sort: (c, t) => trees.near(c, t),
+      cut() { snap = true; later.hurry(); }, gl,
+      // Paints whatever is near a place before a ride starts there. Gives nothing if all of it is done.
+      near: (x, y) => later.near([[x, y]], 130), left: later.left, toward(home) { bound = home; }, // toward: the dorm picked in the menus
+      cam, sort: (c, t) => trees.near(c, t),
       shade(v) { plain = !v; }, pace,
       // Frees the graphics memory, for switching campus. The canvas cannot be used again.
       dispose() {
-        removeEventListener('resize', resize);
+        removeEventListener('resize', resize); later.stop(); SC.painter.rest();
         const drop = (v) => { if (v && v.isTexture) v.dispose(); }, free = (m) => { Object.values(m).forEach(drop); for (const u of Object.values({ ...m.uniforms, ...gl.properties.get(m).uniforms })) drop(u && u.value); m.dispose(); };
         scene.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [], o.customDepthMaterial || [])) free(m); if (o.shadow && o.shadow.map) o.shadow.map.dispose(); });
-        SC.hidden = null; gl.renderLists.dispose(); above.dispose(); gl.dispose(); gl.forceContextLoss();
+        SC.letAllGo(); SC.dropWhite(); SC.hidden = null; gl.renderLists.dispose(); above.dispose(); gl.dispose(); gl.forceContextLoss();
+        gl.info.programs = []; // A few pictures outlive the campus and still know of this list, and through it of all the rest.
       },
       // dt: how much the game moved on by, real: how long the last picture took.
       draw(g, dt, real = dt) {
@@ -310,7 +320,9 @@
         const { x: nearby, y: shady } = SC.skyLight.ease.value, few = pace.work || SC.lite ? 2 : 1, lift = shady > 0 && !above.near(c0.x, c0.y);
         if (shady > 0) { if (nearby > 0 && (jump || tick % few === 0)) aimSun(close, c0.x + ahead.x * NEAR * 0.6, c0.y + ahead.z * NEAR * 0.6, NEAR, fine); if (jump || (!lift && tick % (4 * few) === few - 1)) { lastX = hx; lastZ = hz; aimSun(sun, hx, hz, reach, texels); } }
         dome.position.copy(cam.position);
-        SC.skyLight.drift.value = calm ? 0 : g.time * 0.002; weather(calm ? 0 : g.time, sky); jets(g.time, sky !== 'snow'); SC.skyLight.haze.value.z = calm ? 0 : tick % 61; cover.aim(cam.position); trees.near(cam, calm ? 0 : g.time, cover, pace.work > 1 ? 0.7 : 1); if (lift) above.draw(c0.x, rise(c0.x, c0.y), c0.y); hide(cam, g.mode !== 'title' && g.me.v > 1, pace.work > 1 ? 0.6 : 1, g.mode === 'title' ? 2.5 : 1); gl.render(scene, cam); steady(real, performance.now() - began);
+        SC.skyLight.drift.value = calm ? 0 : g.time * 0.002; weather(calm ? 0 : g.time, sky); jets(g.time, sky !== 'snow'); SC.skyLight.haze.value.z = calm ? 0 : tick % 61; cover.aim(cam.position); trees.near(cam, calm ? 0 : g.time, cover, pace.work > 1 ? 0.7 : 1); if (lift) above.draw(c0.x, rise(c0.x, c0.y), c0.y); hide(cam, g.mode !== 'title' && g.me.v > 1, pace.work > 1 ? 0.6 : 1, g.mode === 'title' ? 2.5 : 1); gl.render(scene, cam);
+        // A frame that also painted a picture says nothing of how fast this machine draws, and nor does the one after it.
+        if (skip) skip--; else steady(real, performance.now() - began); const spot = g.mode === 'title' && bound || c0; if (later.tick(g, spot.x, spot.y)) skip = 2;
       },
     };
   };

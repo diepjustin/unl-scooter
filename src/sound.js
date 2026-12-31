@@ -105,6 +105,22 @@
     cricket: [6.4, 32000, 2, (o, R, r) => { for (let k = 0; k < 5; k++) { const f = 4050 + r() * 700, n = 9 + ((r() * 7) | 0), a = 0.25 + r() * 0.75, s = r(); for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) whistle(o, R, ((i + s) / n) * 6.4 + j * 0.034, 0.021, f, f - 70, a); } }],
   };
 
+  // The samples of one sound, for each side. own: the rate of the speakers.
+  function samples(name, own) {
+    const [secs, fixed, ch, draw] = DRAW[name], rate = fixed || own, seed = name.length * 977 + name.charCodeAt(0) * 31; let top = 0, sum = 0, n = 0; const all = [];
+    for (let c = 0; c < ch; c++) { const o = new Float32Array(Math.round(secs * rate)); draw(o, rate, SC.rng(seed + c * 7)); let m = 0; for (let i = 0; i < o.length; i++) m += o[i]; m /= o.length; for (let i = 0; i < o.length; i++) { o[i] -= m; top = Math.max(top, Math.abs(o[i])); sum += o[i] * o[i]; n++; } all.push(o); }
+    // A room's echo is set by its whole energy, so it adds the same amount at any rate.
+    const g = name === 'ir' ? Math.sqrt(ch / sum) : LOOPS.has(name) ? 0.14 / Math.sqrt(sum / n) : 0.9 / top; for (const o of all) for (let i = 0; i < o.length; i++) o[i] *= g; return all;
+  }
+  // They are made in a thread of their own, which loads this file again, as some take a phone half a second.
+  if (typeof document === 'undefined' && globalThis.WorkerGlobalScope) { onmessage = ({ data: { list, rate } }) => { for (const name of list) { const all = samples(name, rate); postMessage({ name, all }, all.map((o) => o.buffer)); } close(); }; return; }
+  const HERE = typeof document !== 'undefined' && document.currentScript && document.currentScript.src;
+  // each(name, samples) as they come. lost(): there is no such thread, or it has stopped.
+  const elsewhere = (list, rate, each, lost) => {
+    let w, url; const stop = () => { if (w) w.terminate(); URL.revokeObjectURL(url); lost(); }, land = [...document.scripts].find((q) => /\/src\/land\.js/.test(q.src)); if (!HERE || !land || typeof Worker === 'undefined') { lost(); return; }
+    try { url = URL.createObjectURL(new Blob([`importScripts(${JSON.stringify(land.src)}, ${JSON.stringify(HERE)})`], { type: 'text/javascript' })); w = new Worker(url); w.onmessage = ({ data }) => each(data.name, data.all); w.onerror = (e) => { e.preventDefault(); stop(); }; w.postMessage({ list, rate }); } catch { stop(); }
+  };
+
   // ---------- what is where ----------
   // hi: tyre hiss and its pitch  low: rumble and its pitch  every: metres between bumps, and how much of the rumble they make  grit: loose bits and their pitch  foot: the step it makes
   const GROUND = {
@@ -161,12 +177,9 @@
 
     // One setting of one node. It glides to each new value, and small changes are left alone.
     class Knob { constructor(p, v, ease) { this.p = p; this.v = v; this.ease = ease; p.value = v; } to(v) { if (Math.abs(v - this.v) <= Math.abs(this.v) * 0.012 || !(v === v)) return; this.v = v; this.p.setTargetAtTime(v, now, this.ease); } }
-    function bake(name) {
-      const [secs, own, ch, draw] = DRAW[name], rate = own || ctx.sampleRate, b = ctx.createBuffer(ch, Math.round(secs * rate), rate), seed = name.length * 977 + name.charCodeAt(0) * 31; let top = 0, sum = 0, n = 0; const all = [];
-      for (let c = 0; c < ch; c++) { const o = b.getChannelData(c); draw(o, rate, SC.rng(seed + c * 7)); let m = 0; for (let i = 0; i < o.length; i++) m += o[i]; m /= o.length; for (let i = 0; i < o.length; i++) { o[i] -= m; top = Math.max(top, Math.abs(o[i])); sum += o[i] * o[i]; n++; } all.push(o); }
-      // A room's echo is set by its whole energy, so it adds the same amount at any rate.
-      const g = name === 'ir' ? Math.sqrt(ch / sum) : LOOPS.has(name) ? 0.14 / Math.sqrt(sum / n) : 0.9 / top; for (const o of all) for (let i = 0; i < o.length; i++) o[i] *= g;
-      return (bank[name] = b);
+    // all: its samples, if the thread has made them.
+    function bake(name, all = samples(name, ctx.sampleRate)) {
+      const rate = DRAW[name][1] || ctx.sampleRate, b = ctx.createBuffer(all.length, all[0].length, rate); all.forEach((o, c) => b.getChannelData(c).set(o)); return (bank[name] = b);
     }
 
     function build() {
@@ -214,8 +227,11 @@
       e.todo.push(['ir', (b) => { room.buffer = b; }]);
       // The noises first, then whatever the first seconds need, then the slow ones. Each gets its own moment, so nothing stutters.
       const first = ['hiss', 'air', 'grit', 'tap', 'page', 'good', 'tick', 'walk', 'ding'], list = [...new Set([...first, ...Object.keys(DRAW)])];
-      const make = guard((n) => { bake(n); for (const t of e.todo) if (t[0] === n) t[1](bank[n]); });
-      if (given) list.forEach(make); else { for (const n of first.slice(0, 4)) make(n); let i = 4; const more = () => { if (E !== e || i >= list.length) return; make(list[i++]); setTimeout(more, 25); }; setTimeout(more, 60); }
+      const make = guard((n, all) => { if (E !== e || bank[n]) return; bake(n, all); for (const t of e.todo) if (t[0] === n) t[1](bank[n]); });
+      if (given) list.forEach((n) => make(n)); else {
+        make('tap'); let i = 0; const more = () => { while (bank[list[i]]) i++; if (E !== e || i >= list.length) return; make(list[i++]); setTimeout(more, 25); };
+        elsewhere(list.filter((n) => n !== 'tap'), ctx.sampleRate, make, () => setTimeout(more, 60));
+      }
     }
 
     // Plays a short sound. pan: -1 left to 1 right  cut: how bright  late: seconds from now

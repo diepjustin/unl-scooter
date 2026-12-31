@@ -209,8 +209,8 @@
         .replace('#include <envmap_fragment>', 'outgoingLight+=diffuseColor.rgb*(vec3(1.,1.06,.72)*leafGlow*1.1+vec3(1.02,1.1,.55)*vThru*lit);\n#include <envmap_fragment>');
     };
     // Bark: a painted skin with real relief close to. Wet weather darkens it, and snow lies on the upper side of limbs.
-    const barks = {}, skin = (k) => barks[k.bark + !!k.warm] || (barks[k.bark + !!k.warm] = (() => {
-      const { map, deep } = SC.barkSkin(k.bark), color = SC.tint(k.warm ? '#ffe2cc' : '#ffffff'), far = new G.MeshLambertMaterial({ map, color }), near = phone ? far : new G.MeshPhongMaterial({ map, color, bumpMap: map, bumpScale: deep, shininess: 4, specular: 0x0a0a0a });
+    const barks = {}, rough = {}, skin = (k) => barks[k.bark + !!k.warm] || (barks[k.bark + !!k.warm] = (() => {
+      const { map, deep } = rough[k.bark] = rough[k.bark] || SC.barkSkin(k.bark), color = SC.tint(k.warm ? '#ffe2cc' : '#ffffff'), far = new G.MeshLambertMaterial({ map, color }), near = phone ? far : new G.MeshPhongMaterial({ map, color, bumpMap: map, bumpScale: deep, shininess: 4, specular: 0x0a0a0a });
       for (const m of new Set([near, far])) m.onBeforeCompile = (s) => { Object.assign(s.uniforms, { time, stand, white, wetted: SC.wetted || { value: 0 } }); s.vertexShader = 'varying vec3 vWood;\n' + BEND + s.vertexShader.replace('#include <begin_vertex>', SWAY + THIN + '\nvWood=vec3(bits.x,normal.y,1.);\n#ifdef USE_INSTANCING\nvWood.z=1.14+.38*own(instanceMatrix[3].xz+3.7);\n#endif'); s.fragmentShader = 'uniform float white,wetted; varying vec3 vWood;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb*vWood.x*vWood.z*(1.-wetted*.9),vec3(.78,.83,.88),white*smoothstep(.45,.8,vWood.y));'); };
       return { near, far };
     })());

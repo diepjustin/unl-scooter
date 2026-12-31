@@ -30,20 +30,29 @@
   const waiting = [], kept = new Set(); let ROOM = 150e6, unsent = 0, total = 0, now = 0, redo = false;
   SC.letGo = function (t, again) {
     if (!SC.lite) t.arrive = (q) => { t.image = q; t.isDataTexture = true; t.needsUpdate = true; }; // from a painter, as plain points
-    if (!SC.lite || redo) return t; let held = t.image, version = t.version, used = 0, size = 0, turn = false; const exact = t.type === T().UnsignedShort565Type; t.again = again;
+    if (!SC.lite || redo) return t; let held = t.image, version = t.version, used = 0, size = 0, turn = false, tone = ''; const exact = t.type === T().UnsignedShort565Type; t.again = again;
     const empty = () => { if (held) held.width = held.height = 0; held = null; if (t.mipmaps.length) t.mipmaps = []; }, pack = (c) => { const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data, q = (exact ? SC.packShort : SC.pack)(new Uint32Array(d.buffer), w, h, turn); SC.free(d); return q; };
     const hold = (q) => { empty(); held = q; if (q.sizes) t.mipmaps = q.sizes; };
-    Object.defineProperty(t, 'image', { configurable: true, get: () => { if (!held) { redo = true; try { held = t.again(); } finally { redo = false; } } if ((t.isCompressedTexture || t.isDataTexture) && held.getContext) hold(pack(held)); return held; }, set: (v) => { held = v; } });
+    Object.defineProperty(t, 'image', { configurable: true, get: () => { if (!held && tone) held = SC.dot(tone); if (!held) { redo = true; try { held = t.again(); } finally { redo = false; } } if ((t.isCompressedTexture || t.isDataTexture) && held.getContext) hold(pack(held)); return held; }, set: (v) => { held = v; } });
     // Three.js looks at the version each time it draws with a picture, which tells when it was last seen.
     Object.defineProperty(t, 'version', { configurable: true, get: () => { used = now; return version; }, set: (v) => { version = v; } });
-    t.onUpdate = () => { if (!held) return; total -= size; size = held.width * held.height * (t.isCompressedTexture ? (t.format === T().RGB_ETC2_Format ? 0.67 : 1.34) : exact ? 2.7 : 5.3); total += size; kept.add(t); empty(); };
+    // Shows one colour until the picture itself has come.
+    t.stand = (c) => { tone = c; empty(); version++; }; const real = () => { if (tone) { tone = ''; version++; } };
+    t.onUpdate = () => { if (!held) return; if (tone) { empty(); return; } total -= size; size = held.width * held.height * (t.isCompressedTexture ? (t.format === T().RGB_ETC2_Format ? 0.67 : 1.34) : exact ? 2.7 : 5.3); total += size; kept.add(t); empty(); };
     // A packed picture, made here or by a painter, goes to the chip.
-    t.arrive = (q) => { if (size || !SC.chip) return; ROOM = 400e6; if (t.flipY) { turn = true; t.flipY = false; } hold(q); if (exact) { t.isDataTexture = true; t.unpackAlignment = 2; } else { t.isCompressedTexture = true; t.generateMipmaps = false; t.format = q.clear ? T().RGBA_ETC2_EAC_Format : T().RGB_ETC2_Format; } SC.chip.initTexture(t); };
-    t.addEventListener('dispose', () => { total -= size; size = 0; kept.delete(t); }); t.idle = () => now - used; t.empty = empty; t.give = (c) => { if (size || held) c.width = c.height = 0; else held = c; };
+    t.arrive = (q) => { if (size || !SC.chip) return; real(); ROOM = 400e6; if (t.flipY) { turn = true; t.flipY = false; } hold(q); if (exact) { t.isDataTexture = true; t.unpackAlignment = 2; } else { t.isCompressedTexture = true; t.generateMipmaps = false; t.format = q.clear ? T().RGBA_ETC2_EAC_Format : T().RGB_ETC2_Format; } SC.chip.initTexture(t); };
+    t.addEventListener('dispose', () => { total -= size; size = 0; kept.delete(t); }); t.idle = () => now - used; t.empty = empty; t.give = (c) => { if (tone) empty(); if (size || held) c.width = c.height = 0; else held = c; };
+    const lost = () => { turn = t.flipY; t.arrive(pack(t.again())); }, packs = () => SC.chip && SC.chip.extensions.has('WEBGL_compressed_texture_etc');
+    // The same for a large picture painted during a ride: its points are read a few rows at a time, with a yield after each.
+    t.strips = function* (c) {
+      if (!packs()) { c.width = c.height = 0; real(); return; } const w = c.width, h = c.height, q = c.getContext('2d'), all = new Uint32Array(w * h), rows = Math.ceil(2e5 / w);
+      for (let y = 0; y < h; y += rows) { all.set(new Uint32Array(q.getImageData(0, y, w, Math.min(rows, h - y)).data.buffer), y * w); yield; }
+      c.width = c.height = 0; if (!size && !SC.painter.points(all.buffer, w, h, t.big, t.flipY, exact, t.arrive, lost)) lost();
+    };
     // Once all its settings are known. The colours of a relief are numbers, so each point there is kept exact.
     t.sendOff = () => {
-      if (!held || size) return; const chip = SC.chip; if (!chip || !chip.extensions.has('WEBGL_compressed_texture_etc')) { empty(); return; }
-      if (SC.painter.pack(held, t.big, t.flipY, exact, t.arrive, () => t.arrive(pack(t.again())))) { empty(); return; } turn = t.flipY; if (t.big) held = SC.half(held); t.arrive(pack(held));
+      if (!held || size) return; if (!packs()) { empty(); real(); return; }
+      if (SC.painter.pack(held, t.big, t.flipY, exact, t.arrive, lost)) { empty(); return; } turn = t.flipY; if (t.big) held = SC.half(held); t.arrive(pack(held));
     };
     t.send = () => { unsent += held.width * held.height; waiting.push(t); if (unsent > 4e6) SC.sendOff(1); }; if (held) t.send(); return t;
   };
@@ -51,39 +60,41 @@
   SC.sendOff = (hold = 0) => { unsent = 0; for (const t of waiting.splice(0, waiting.length - hold)) t.sendOff(); };
   // Once a frame. Lets go of the pictures seen longest ago while there are too many.
   SC.tidy = () => { if (++now % 30 || total < ROOM) return; for (const t of [...kept].sort((a, b) => b.idle() - a.idle())) { if (total < ROOM * 0.8 || t.idle() < 60) break; t.dispose(); } };
+  // All of them, when a campus is taken down.
+  SC.letAllGo = () => { for (const t of [...kept]) t.dispose(); };
   SC.roomy = () => !SC.lite || total < ROOM * 0.6;
   SC.pictures = () => [kept.size, Math.round(total / 1e6)];
+  // One of the pictures in src/pictures.js. The painters paint it, and until they are done it is empty.
+  SC.picture = function (name) {
+    const G = T(), [w, h, draw, repeat = true] = SC.PICTURES[name], etc = () => !SC.lite || SC.chip?.extensions.has('WEBGL_compressed_texture_etc'); if (redo || !etc()) return SC.canvasTexture(w, h, draw, repeat);
+    const t = new G.Texture(); if (repeat) t.wrapS = t.wrapT = G.RepeatWrapping; t.encoding = G.sRGBEncoding; t.anisotropy = 8;
+    t.paint = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(SC.brush(c), w, h); return SC.half(c); }; SC.letGo(t, t.paint); if (SC.lite) t.needsUpdate = true;
+    if (!SC.painter.picture(name, t)) { if (SC.lite) { t.give(t.paint()); t.send(); } else { t.image = t.paint(); t.needsUpdate = true; } } return t;
+  };
+  SC.runAll = (bits) => { if (bits && bits.next) while (!bits.next().done); };
   // Small pictures are painted by the processor (plain: true), which is quicker when they are read back or sent on at once.
-  // While SC.later is a list, pictures are put on it, to be painted one at a time once the shapes are done.
+  // While SC.later is a list, pictures are put on it to be painted when there is time (src/later.js). Until then each has one colour, given by stand.
+  // draw may be a generator (function*). It is then painted bit by bit, with a yield after each, and never holds up a ride.
   SC.canvasTexture = function (w, h, draw, repeat = true, plain = false) {
-    const blank = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }, dab = (c) => { draw(SC.brush(c, plain), w, h); return c; }, full = () => dab(blank()), paint = () => SC.half(full(), plain);
+    const blank = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }, dab = (c) => { SC.runAll(draw(SC.brush(c, plain), w, h)); return c; }, full = () => dab(blank()), paint = () => SC.half(full(), plain);
     // A painter halves a large picture as it packs it, which saves the page doing so.
-    const big = SC.lite && !redo && w * h > 512 * 256 && !(w % 2 || h % 2), wait = !redo && SC.later, c = wait ? (SC.lite ? null : blank()) : big ? full() : paint(), t = new (T().CanvasTexture)(c); t.big = big; SC.letGo(t, paint);
-    if (wait) wait.push(c ? () => dab(c) : () => { t.give(big ? full() : paint()); t.send(); });
+    const big = SC.lite && !redo && w * h > 512 * 256 && !(w % 2 || h % 2), wait = !redo && SC.later, c = wait ? null : big ? full() : paint(), t = new (T().CanvasTexture)(c); t.big = big; SC.letGo(t, paint);
+    if (wait) wait.push({ t, w, h, draw, stand: SC.lite ? t.stand : (tone) => { t.image = SC.dot(tone); }, * steps() {
+      // The browser puts off the strokes themselves until a point is read, so one is, to have them done a few at a time as well.
+      const c = blank(), q = SC.brush(c, plain), bits = draw(q, w, h); if (bits && bits.next) while (!bits.next().done) { if (SC.lite) q.getImageData(0, 0, 1, 1); yield; }
+      if (big && w * h > 3e5) { yield; yield* t.strips(c); } else if (SC.lite) { t.give(big ? c : SC.half(c, plain)); t.send(); SC.sendOff(); } else { t.image = c; t.needsUpdate = true; if (SC.chip) SC.chip.initTexture(t); }
+    } });
     if (repeat) t.wrapS = t.wrapT = T().RepeatWrapping;
     t.encoding = T().sRGBEncoding; t.anisotropy = 8;
     return t;
   };
 
-  // Corners that neighbouring triangles share, kept once. data: every corner in turn, wide numbers each. steps: how fine each number is
-  // compared, so corners within a few millimetres that look the same are one corner. The kept ones move to the front of data.
-  SC.corners = function (data, count, wide, steps) {
-    const keys = new Int32Array(count * wide), idx = new Uint32Array(count), size = 1 << Math.ceil(Math.log2(count * 2 + 2)), table = new Int32Array(size).fill(-1); let used = 0;
-    for (let c = 0; c < count; c++) {
-      const from = c * wide, to = used * wide; let h = 0; for (let j = 0; j < wide; j++) { const r = Math.round(data[from + j] * steps[j]) | 0; keys[to + j] = r; h = Math.imul(h ^ r, 0x5bd1e995); h ^= h >>> 15; }
-      let slot = h & (size - 1), hit = -1; while ((hit = table[slot]) >= 0) { const o = hit * wide; let j = 0; while (j < wide && keys[o + j] === keys[to + j]) j++; if (j === wide) break; slot = (slot + 1) & (size - 1); }
-      if (hit < 0) { hit = table[slot] = used++; if (to !== from) data.copyWithin(to, from, from + wide); } idx[c] = hit;
-    }
-    const short = used < 65535 && Uint16Array.from(idx); SC.free(keys, table); if (short) SC.free(idx); return { used, index: new (T().BufferAttribute)(short || idx, 1) };
-  };
-  const STEPS = { position: 256, normal: 60, uv: 1024, color: 128, edge: 128 };
-  SC.stepsOf = (kinds) => kinds.flatMap(([k, n]) => new Array(n).fill(STEPS[k] || 256));
   // The same shape with its shared corners found, so the graphics chip works each one out once. Small parts are compared more finely.
   SC.slim = function (g) {
     if (g.index || !g.attributes.position || Object.keys(g.morphAttributes).length) return g; const names = Object.keys(g.attributes), kinds = names.map((k) => [k, g.attributes[k].itemSize]), wide = kinds.reduce((n, k) => n + k[1], 0), n = g.attributes.position.count, data = new Float32Array(n * wide); let w = 0;
     for (const [k, s] of kinds) { const a = g.attributes[k].array; for (let i = 0; i < n; i++) for (let j = 0; j < s; j++) data[i * wide + w + j] = a[i * s + j]; w += s; }
     const { used, index } = SC.corners(data, n, wide, SC.stepsOf(kinds).map((v) => v * 8)); if (used > n * 0.8) { SC.free(data); return g; } w = 0;
-    for (const [k, s] of kinds) { const q = g.attributes[k], out = new q.array.constructor(used * s); for (let i = 0; i < used; i++) for (let j = 0; j < s; j++) out[i * s + j] = data[i * wide + w + j]; g.setAttribute(k, new (T().BufferAttribute)(out, s, q.normalized)); w += s; } SC.free(data); g.setIndex(index); return g;
+    for (const [k, s] of kinds) { const q = g.attributes[k], out = new q.array.constructor(used * s); for (let i = 0; i < used; i++) for (let j = 0; j < s; j++) out[i * s + j] = data[i * wide + w + j]; g.setAttribute(k, new (T().BufferAttribute)(out, s, q.normalized)); w += s; } SC.free(data); g.setIndex(new (T().BufferAttribute)(index, 1)); return g;
   };
 
   // Collects triangles, then turns them into one mesh.
@@ -140,7 +151,7 @@
   }
   SC.Soup = Soup;
 
-  SC.buildScene = async function (map, scene, world) {
+  SC.buildScene = async function (map, scene, world, paints) {
     const turn = SC.turn; await SC.paintGround(); await turn(0.12); SC.groundMap(map, world); await turn(); SC.lawns = []; // Raised lawns built in the area files, so snow reaches them too.
     const G = T(), mats = {}, sky = [], land = world.land, tex = SC.groundTextures(), { grass: grassTex, snow: snowTex, slab, paver, squares, road, tar } = tex;
     const ground = (soup, t, order, color = '#ffffff', extra) => {
@@ -199,7 +210,7 @@
     // Walls are drawn first, so ground hidden behind them is never worked out. They leave a mark where they show, and lawn in front wipes it.
     const mark = (m, ref) => Object.assign(m, { stencilWrite: true, stencilRef: ref, stencilZPass: G.ReplaceStencilOp }); mark(mats.grass, 0);
     for (const o of scene.children.slice(before)) o.traverse((q) => { if (q.isMesh && !q.renderOrder && !q.material.transparent) { q.renderOrder = -50; mark(q.material, 1); } });
-    if (SC.lite) await SC.breath(); doors(map, scene, land); await turn(); SC.laid = []; await SC.buildAreas(map, scene, world); const laid = SC.laid; SC.laid = null;
+    await SC.warm(); if (SC.lite) await SC.breath(); doors(map, scene, land); await turn(); SC.laid = []; await SC.buildAreas(map, scene, world, paints); const laid = SC.laid; SC.laid = null;
     // The hole cut for a sunken pool must not go through a wall that stands before it.
     for (const o of scene.children) if (o.material && o.material.isShaderMaterial && o.material.depthFunc === G.AlwaysDepth) Object.assign(o.material, { stencilWrite: true, stencilRef: 1, stencilFunc: G.NotEqualStencilFunc });
     if (map.id === 'city') SC.buildCapitol(scene, sky, land.height(757.4, 1986.5));

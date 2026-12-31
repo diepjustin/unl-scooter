@@ -54,8 +54,7 @@
 
   // One wall drawn whole, in metres: x from its left end as you look at it, y up from the ground.
   SC.wallSheet = (w, h, map, wall, fn) => ({ map, bay: w, fit: true, wall, draw(c) { const X = 256 / w, Y = 256 / h, A = SC.WALL; fn((col, x, y, a, b) => A.rect(c, col, (w - x - a) * X, 256 - (y + b) * Y, a * X, b * Y), (x, y, a, b, o) => A.win(c, (w - x - a) * X, 256 - (y + b) * Y, a * X, b * Y, { edge: 1.3, bar: 0.9, ...o }), c); } });
-  // The height a building stands at, and boxes laid along every wall of it: [from the wall, how far out, bottom, top].
-  SC.standsAt = (k, b) => { const h = k.land.height, d = [...k.map.dests, ...k.map.homes].find((q) => q.n === b.n && Math.min(...b.o.map((p) => Math.hypot(p[0] - q.x, p[1] - q.y))) < 40), hs = b.o.flatMap((a, i) => { const c = b.o[(i + 1) % b.o.length]; return [h(...a), h((a[0] + c[0]) / 2, (a[1] + c[1]) / 2)]; }); return b.sill ? b.sill : d ? h(d.x, d.y) : Math.min(...hs) * 0.6 + (hs.reduce((p, q) => p + q) / hs.length) * 0.4; };
+  // Boxes laid along every wall of a building: [from the wall, how far out, bottom, top].
   SC.alongWalls = (k, name, fn) => { for (const b of k.map.buildings) if (b.n === name) { const base = SC.standsAt(k, b); b.o.forEach((a, i) => { const c = b.o[(i + 1) % b.o.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]), x = (a[0] + c[0]) / 2, y = (a[1] + c[1]) / 2; if (L > 0.6) k.add(fn(L), x, y, Math.atan2(c[1] - a[1], c[0] - a[0]), base - k.land.height(x, y)); }); } };
 
   SC.area({ map: 'east',

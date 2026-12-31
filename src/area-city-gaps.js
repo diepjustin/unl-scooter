@@ -86,13 +86,13 @@
         k.add([[box(0.26, 1.1, 0.7), '#9da19d', at(0.13, 1.35, 0)], [box(0.3, 0.7, 0.5), '#8b8f8c', at(0.15, 1.2, 0.8)], [box(0.07, 1.1, 0.07), '#7d817e', at(0.06, 0.5, 0.05)], [box(0.07, 1, 0.07), '#7d817e', at(0.06, 0.4, 0.8)]], 485.75, 429, Math.PI, b - h(485, 429)); }
 
       // The sand: raked and trodden, darker and packed by the nets, piled a little at the boards.
-      const sand = SC.canvasTexture(1024, 1024, (c, w) => {
+      const sand = SC.canvasTexture(1024, 1024, function* (c, w) {
         c.fillStyle = '#dccfb4'; c.fillRect(0, 0, w, w); const r = SC.rng(31), wrap = (x, y, f) => { for (const i of [-w, 0, w]) for (const j of [-w, 0, w]) if (x + i > -90 && x + i < w + 90 && y + j > -90 && y + j < w + 90) { c.save(); c.translate(x + i, y + j); f(); c.restore(); } };
-        for (let i = 0; i < 70; i++) { const R = 40 + r() * 50, dark = r() < 0.5; wrap(r() * w, r() * w, () => { const g = c.createRadialGradient(0, 0, 0, 0, 0, R); g.addColorStop(0, dark ? 'rgba(168,146,112,.16)' : 'rgba(246,238,220,.2)'); g.addColorStop(1, 'rgba(200,180,150,0)'); c.fillStyle = g; c.fillRect(-R, -R, R * 2, R * 2); }); }
-        for (let i = 0; i < 15000; i++) { c.fillStyle = ['rgba(120,98,70,.3)', 'rgba(250,244,230,.4)', 'rgba(158,134,100,.3)'][i % 3]; c.fillRect(r() * w, r() * w, 1.6, 1.6); }
+        for (let i = 0; i < 70; i++) { if (i % 20 === 19) yield; const R = 40 + r() * 50, dark = r() < 0.5; wrap(r() * w, r() * w, () => { const g = c.createRadialGradient(0, 0, 0, 0, 0, R); g.addColorStop(0, dark ? 'rgba(168,146,112,.16)' : 'rgba(246,238,220,.2)'); g.addColorStop(1, 'rgba(200,180,150,0)'); c.fillStyle = g; c.fillRect(-R, -R, R * 2, R * 2); }); }
+        for (let i = 0; i < 15000; i++) { if (i % 3000 === 2999) yield; c.fillStyle = ['rgba(120,98,70,.3)', 'rgba(250,244,230,.4)', 'rgba(158,134,100,.3)'][i % 3]; c.fillRect(r() * w, r() * w, 1.6, 1.6); }
         // A bare foot is a soft hollow: shade on one lip, light on the other. People walk in lines, left and right.
         const foot = (x, y, a, v) => wrap(x, y, () => { c.rotate(a); for (const [ox, oy, col] of [[-2.4, -2.4, `rgba(96,74,48,${0.34 * v})`], [2.4, 2.4, `rgba(255,250,238,${0.5 * v})`], [0, 0, `rgba(176,152,116,${0.55 * v})`]]) { c.fillStyle = col; c.beginPath(); c.ellipse(ox + 7, oy, 11, 7.4, 0, 0, 7); c.fill(); c.beginPath(); c.ellipse(ox - 10, oy, 7, 6, 0, 0, 7); c.fill(); } });
-        for (let k = 0; k < 26; k++) { let x = r() * w, y = r() * w, a = r() * 6.28; const n = 6 + r() * 12; for (let i = 0; i < n; i++) { const e = i % 2 ? 1 : -1; foot(x - Math.sin(a) * 13 * e, y + Math.cos(a) * 13 * e, a + e * 0.14, 0.5 + r() * 0.5); x += Math.cos(a) * 66; y += Math.sin(a) * 66; a += (r() - 0.5) * 0.35; } }
+        for (let k = 0; k < 26; k++) { if (k % 9 === 8) yield; let x = r() * w, y = r() * w, a = r() * 6.28; const n = 6 + r() * 12; for (let i = 0; i < n; i++) { const e = i % 2 ? 1 : -1; foot(x - Math.sin(a) * 13 * e, y + Math.cos(a) * 13 * e, a + e * 0.14, 0.5 + r() * 0.5); x += Math.cos(a) * 66; y += Math.sin(a) * 66; a += (r() - 0.5) * 0.35; } }
         for (let i = 0; i < 150; i++) foot(r() * w, r() * w, r() * 6.28, 0.35 + r() * 0.5);
       });
       const [X0, Y0, X1, Y1] = SAND, blob = (x, y, u, v, n = 20) => Array.from({ length: n }, (_, i) => { const a = (i / n) * 6.283, q = 1 + Math.sin(a * 3 + x) * 0.09 + Math.sin(a * 5 + y) * 0.06; return [x + Math.cos(a) * u * q, y + Math.sin(a) * v * q]; });

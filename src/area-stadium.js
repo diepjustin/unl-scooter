@@ -121,7 +121,7 @@
       const G = k.G, land = k.land, soups = {}, mats = {}, hex = (v, q = 1) => { const c = SC.tint(v); return [c.r * q, c.g * q, c.b * q]; }, U4 = [[1, 0], [0, 0], [0, 1], [1, 1]], ONE = [1, 1, 1];
       const lerp = (a, b, t) => a + (b - a) * t, mix = (a, b, t) => a.map((v, i) => lerp(v, b[i], t)), blank = SC.canvasTexture(4, 4, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 4, 4); });
       // A wall picture drawn in metres: W wide, H high, d pixels to the metre, y measured down from the top.
-      const skin = (name, W, H, d, draw, o = {}) => { mats[name] = SC.wallLight(new G.MeshLambertMaterial({ map: SC.canvasTexture(Math.round(W * d), Math.round(H * d), (c) => { c.scale(d, d); draw(c, W, H); }, !!o.tile), vertexColors: true, side: o.both || o.clear ? G.DoubleSide : G.FrontSide, alphaTest: o.clear ? 0.4 : 0 }), !o.dull); };
+      const skin = (name, W, H, d, draw, o = {}) => { mats[name] = SC.wallLight(new G.MeshLambertMaterial({ map: SC.canvasTexture(Math.round(W * d), Math.round(H * d), (c) => { c.scale(d, d); return draw(c, W, H); }, !!o.tile), vertexColors: true, side: o.both || o.clear ? G.DoubleSide : G.FrontSide, alphaTest: o.clear ? 0.4 : 0 }), !o.dull); };
       mats.plain = SC.wallLight(new G.MeshLambertMaterial({ map: blank, vertexColors: true, side: G.DoubleSide }), false);
       const soup = (n) => (soups[n] = soups[n] || new SC.Soup()), P = () => soup('plain');
       const R = (c, col, x, y, w, h) => { c.fillStyle = col; c.fillRect(x, y, w, h); };

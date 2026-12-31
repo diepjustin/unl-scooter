@@ -13,19 +13,30 @@
   function still(id) { const p = $('still'), [a, b] = p.children; if (p.dataset.of !== id) { p.dataset.of = id; a.srcset = `pictures/${id}-tall.webp`; b.src = `pictures/${id}-wide.webp`; } p.classList.remove('gone'); }
   // Asks for a campus. One that is already going up is finished first, unless it has barely begun.
   // The small map of the setup screen needs the looks of the buildings, and the corners of the walks, before anything is built.
-  function open(id) { map = globalThis.CAMPUSES[id] || globalThis.CAMPUSES.city; SC.easeCorners(map); SC.areaLooks(); if (up !== map.id) { busy = true; still(map.id); } return (made = made.then(build)); }
+  // want: the campus asked for last. Its own files are fetched first, if they are not here yet. lost: they would not come.
+  let want = 'city', lost = false;
+  function open(id) {
+    const here = globalThis.CAMPUSES, set = () => { map = here[id] || here.city; want = map.id; SC.easeCorners(map); SC.areaLooks(); if (up !== map.id) { busy = true; still(map.id); } }; lost = false;
+    if (here[id] || id !== 'east') { set(); return (made = made.then(build)); }
+    const was = made; want = id; busy = true; still(id);
+    return (made = SC.fetchCampus(id).then(() => { if (want !== id) return was; set(); refresh(); return was.then(build); }, (err) => { console.warn(err); if (want !== id) return was; lost = true; want = map.id; still(map.id); refresh(); return was.then(build).then(() => { refresh(); return false; }); }));
+  }
   // Switching needs a new canvas, because the old one's graphics memory is freed.
   async function build() {
     const next = map; if (broke || up === next.id) { if (up) { busy = false; $('still').classList.add('gone'); } return !broke; }
     try {
-      SC.onFar(0.04); await beat(); if (view) { view.dispose(); view = SC.view = null; up = ''; const old = $('view'); old.replaceWith(old.cloneNode()); }
+      SC.onFar(0.04); await beat(); if (map !== next) return false; /* the other was picked again */ still(next.id); if (view) { view.dispose(); view = SC.view = null; up = ''; const old = $('view'); old.replaceWith(old.cloneNode()); }
       SC.painter.start(next.id); const game = SC.makeGame(next); g = game; await beat(); await lettering; if (map !== next) { SC.painter.rest(); return false; }
       view = await SC.makeView($('view'), next, g.world); up = next.id; SC.game = g; SC.view = view; if (map !== next) return false; // the two are for tests and tinkering from the console
-      SC.onFar(1); idle(); for (let i = 0; i < 3; i++) { draw(1 / 60); await beat(); } busy = false; $('still').classList.add('gone'); return true;
+      SC.onFar(1); idle(); for (let i = 0; i < 3; i++) { draw(1 / 60); await beat(); } busy = false; $('still').classList.add('gone'); SC.fetchAhead(); return true;
     } catch (err) { console.error(err); broke = true; refresh(); return false; }
   }
   // Does what was asked once the campus stands, with the loading sign up until then.
-  function whenUp(then) { if (!busy) { then(); return; } waiting = true; made.then((ok) => { waiting = false; if (ok) then(); refresh(); }); }
+  // at: where the ride will start. What stands near there must be painted first, if it is not yet.
+  function whenUp(then, at) {
+    const wait = busy ? made.then((ok) => ok && Promise.resolve(at && view.near(at.x, at.y)).then(() => true)) : at && view.near(at.x, at.y); if (!wait) { then(); return; }
+    waiting = true; wait.then((ok) => { waiting = false; if (ok !== false) then(); refresh(); });
+  }
 
   const store = { get() { try { return JSON.parse(localStorage.getItem(SAVE)); } catch { return null; } }, set(v) { try { v ? localStorage.setItem(SAVE, JSON.stringify(v)) : localStorage.removeItem(SAVE); } catch { /* private window: play on without saving */ } } };
   // The best Free Roam score on each campus.
@@ -153,7 +164,10 @@
   }
   // Free Roam: point at the map to see where you would land, and click to go.
   const landing = (e) => { const r = $('map').getBoundingClientRect(); return g.landing(...fromMap(e.clientX - r.left, e.clientY - r.top)); };
-  const warp = (to) => { if (!g.warp(to)) return; toggleMap(false); view.cut(); };
+  // The map stays up for a moment if what stands near there has still to be painted.
+  let bound = null; const warp = (to) => {
+    const go = () => { if (g.warp(to)) { toggleMap(false); view.cut(); } }, wait = to && view.near(to.x, to.y); bound = to; if (!wait) { go(); return; } wait.then(() => { if (bound === to && mapOpen) go(); });
+  };
   $('map').addEventListener('pointermove', (e) => { if (choosing() && fromMap && e.pointerType !== 'touch') aim = landing(e); });
   $('mini').addEventListener('click', () => { $('mini').blur(); toggleMap(true); }); $('mShut').addEventListener('click', () => { $('mShut').blur(); toggleMap(false); });
   $('map').addEventListener('pointerleave', () => { aim = null; });
@@ -264,21 +278,21 @@
     for (const b of $('pStyle').children) b.setAttribute('aria-pressed', String(b.value === style));
     $('pSay').textContent = $('pStyle').querySelector('[aria-pressed=true] span').textContent; $('pGear').hidden = style !== 'roam'; for (const b of $('pSky').children) b.setAttribute('aria-pressed', String(b.value === sky));
     for (const b of $('pRide').children) b.setAttribute('aria-pressed', String(b.value === kind));
-    for (const b of $('pCampus').children) b.setAttribute('aria-pressed', String(b.value === map.id));
-    const top = bests()[map.id]; $('pAbout').textContent = style === 'roam' && (top || stamped()[map.id]?.length) ? `${top ? `Your best is ${top.toLocaleString()} points. ` : ''}${stamped()[map.id]?.length || 0} of ${map.dests.length} halls stamped.` : ABOUT[map.id];
+    for (const b of $('pCampus').children) b.setAttribute('aria-pressed', String(b.value === want));
+    const top = bests()[map.id]; $('pAbout').textContent = lost ? 'East Campus did not load. Check your connection, then pick it again.' : want !== map.id ? 'Fetching East Campus.' : style === 'roam' && (top || stamped()[map.id]?.length) ? `${top ? `Your best is ${top.toLocaleString()} points. ` : ''}${stamped()[map.id]?.length || 0} of ${map.dests.length} halls stamped.` : ABOUT[map.id];
     $('ride').textContent = `Start from ${map.homes.find((h) => h.n === hall).label}`;
     fill($('pHalls'), map.homes.map((h) => {
       const i = make('input', ''); i.type = 'radio'; i.name = 'hall'; i.value = h.n; i.checked = h.n === hall;
       i.addEventListener('change', () => { hall = h.n; pickScreen(); $('pHalls').querySelector(':checked').focus(); });
       return make('label', '', i, make('b', '', h.label), make('small', '', `${h.note ? h.note + '. ' : ''}${style === 'roam' ? '' : style === 'foot' ? `${Math.round((ride(h) * 14) / 50) * 50} m to class` : `${ride(h)} s ride to class`}`));
     }));
-    toMap = SC.drawMap($('pMap'), map, { homes: map.homes, home: hall });
+    toMap = SC.drawMap($('pMap'), map, { homes: map.homes, home: hall }); if (view) view.toward(map.homes.find((h) => h.n === hall));
   }
   for (const b of $('pStyle').children) b.addEventListener('click', () => { style = b.value; pickScreen(); });
   fill($('pRide'), Object.entries(SC.RIDES).map(([k, r]) => { const b = make('button', '', make('b', '', r.name), make('span', '', r.about)); b.value = k; b.addEventListener('click', () => { kind = k; pickScreen(); }); return b; }));
   fill($('pSky'), Object.entries(SC.OPEN).map(([k, o]) => { const b = make('button', '', o.name); b.value = k; b.addEventListener('click', () => { sky = k; pickScreen(); }); return b; }));
   for (const b of $('pCampus').children) b.addEventListener('click', () => {
-    if (b.value !== map.id) { open(b.value); pickScreen(); }
+    if (b.value !== want) { open(b.value); pickScreen(); }
   });
   $('pMap').addEventListener('click', (e) => {
     if (!toMap) return; const r = $('pMap').getBoundingClientRect(), [x, y] = toMap(e.clientX - r.left, e.clientY - r.top), far = (h) => Math.hypot(h.x - x, h.y - y);
@@ -298,7 +312,7 @@
 
   const on = (id, fn) => $(id).addEventListener('click', () => { wake(); snd.play('tap'); fn(); refresh(); });
   on('start', () => { picking = true; setTimeout(() => $(ONLY ? 'pRide' : 'pStyle').querySelector('[aria-pressed=true]').focus()); }); on('again', () => { g.mode = 'title'; picking = true; hall = g.home || hall; style = g.style; kind = g.kind; idle(); }); on('back', () => { picking = false; setTimeout(() => $('start').focus()); });
-  on('ride', () => { set.last = { campus: map.id, hall, kind, sky }; keep(); whenUp(() => { picking = false; if (style === 'roam') { const day = SC.dayOf(); best = bests()[map.id] || 0; g.freeRoam(hall, kind, sky, stamped()[map.id], day, daily()[map.id]); view.cut(); } else g.newWeek(hall, style); }); }); on('go', () => g.go()); on('next', () => g.next());
+  on('ride', () => { set.last = { campus: want, hall, kind, sky }; keep(); whenUp(() => { picking = false; if (style === 'roam') { const day = SC.dayOf(); best = bests()[map.id] || 0; g.freeRoam(hall, kind, sky, stamped()[map.id], day, daily()[map.id]); view.cut(); } else g.newWeek(hall, style); }, map.homes.find((h) => h.n === hall)); }); on('go', () => g.go()); on('next', () => g.next());
   on('resume', () => { resume(store.get()).catch(() => { picking = true; }).then(refresh); });
   on('unpause', () => pause(false)); on('pause', () => pause(true)); on('quit', () => { paused = false; if (g.style === 'roam') { g.finish(); return; } g.mode = 'title'; g.scene = null; idle(); });
   // The result as plain text, to paste to a friend.

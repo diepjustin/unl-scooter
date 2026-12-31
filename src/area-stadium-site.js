@@ -52,8 +52,8 @@
 
     const { ground, corner, kindAt, covered, n2, inX, stand } = land.site;
     const lift = (x, y) => (stand(x, y) ?? land.height(x, y)) - land.height(x, y);
-    skin('dirt', 8, 8, 64, (c, W, H) => { // clods, stones, and the ladder marks of tracks
-      R(c, '#ddd8d0', 0, 0, W, H); const r = SC.rng(5); for (let i = 0; i < 9000; i++) { const e = 0.015 + r() ** 5 * 0.2, x = r() * W, y = r() * H, a = (0.08 + r() * 0.2) * (e > 0.08 ? 0.5 : 1); c.fillStyle = `rgba(66,54,42,${a})`; c.beginPath(); c.ellipse(x + e * 0.3, y + e * 0.3, e, e * 0.7, i, 0, 6.3); c.fill(); if (i % 2) { c.fillStyle = `rgba(255,250,240,${a})`; c.beginPath(); c.ellipse(x, y, e * 0.8, e * 0.55, i, 0, 6.3); c.fill(); } }
+    skin('dirt', 8, 8, 64, function* (c, W, H) { // clods, stones, and the ladder marks of tracks
+      R(c, '#ddd8d0', 0, 0, W, H); const r = SC.rng(5); for (let i = 0; i < 9000; i++) { if (i % 1000 === 999) yield; const e = 0.015 + r() ** 5 * 0.2, x = r() * W, y = r() * H, a = (0.08 + r() * 0.2) * (e > 0.08 ? 0.5 : 1); c.fillStyle = `rgba(66,54,42,${a})`; c.beginPath(); c.ellipse(x + e * 0.3, y + e * 0.3, e, e * 0.7, i, 0, 6.3); c.fill(); if (i % 2) { c.fillStyle = `rgba(255,250,240,${a})`; c.beginPath(); c.ellipse(x, y, e * 0.8, e * 0.55, i, 0, 6.3); c.fill(); } }
       for (const [x, y, a] of [[1, 0.5, 0.2], [4.4, 1, -0.5], [2.4, 4.6, 1.1]]) { c.save(); c.translate(x, y); c.rotate(a); for (const o of [0, 1.9]) for (let v = 0; v < 6; v += 0.2) { R(c, 'rgba(50,36,22,.26)', o, v, 0.5, 0.09); R(c, 'rgba(255,248,235,.2)', o, v + 0.09, 0.5, 0.05); } c.restore(); } }, { dull: true, tile: true });
     // Dug earth, the ochre clay of the banks, broken concrete, the haul roads, and ground packed hard by the machines.
     const TONE = { d: ['#54442f', '#8a704c'], y: ['#6f573a', '#a08358'], g: ['#a59e92', '#cbc5ba'], r: ['#ab9e87', '#c5b9a2'], c: ['#8f8068', '#b8a98e'] }, gx = (i) => GX + i * S, gy = (j) => GY + j * S, spot = new Map();

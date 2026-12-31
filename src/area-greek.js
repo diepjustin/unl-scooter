@@ -113,7 +113,9 @@
         row.on.list.push([f, row.x, row.y]); row.x += f.pw + GAP;
       }
       for (const { list, h } of sheets) {
-        const t = SC.canvasTexture(S, h, (c) => { for (const [f, x, y] of list) { c.save(); c.translate(x, y); c.beginPath(); c.rect(0, 0, f.pw, f.ph); c.clip(); f.paint(c); c.restore(); } }, false), pos = [], nor = [], uv = [], idx = [];
+        const sheet = function* (c) { for (const [f, x, y] of list) { c.save(); c.translate(x, y); c.beginPath(); c.rect(0, 0, f.pw, f.ph); c.clip(); f.paint(c); c.restore(); yield; } };
+        sheet.spots = list.map(([f, x, y]) => ({ x, y, w: f.pw, h: f.ph, draw: f.paint, at: [f.x, f.y, f.x, f.y, Math.min(f.w, 12)] })); // so each front has a colour of its own until the sheet is painted (src/later.js)
+        const t = SC.canvasTexture(S, h, sheet, false), pos = [], nor = [], uv = [], idx = [];
         for (const [f, x, y] of list) { const n = pos.length / 3, c = Math.cos(f.dir), q = Math.sin(f.dir); for (const [e, u] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { pos.push(f.x + e * q * f.w / 2, f.z + (u - 0.5) * f.H, f.y - e * c * f.w / 2); nor.push(c, 0, q); uv.push((x + (e > 0 ? f.pw : 0)) / S, 1 - (y + (u ? 0 : f.ph)) / h); } idx.push(n, n + 1, n + 2, n, n + 2, n + 3); }
         const g = new G.BufferGeometry(); g.setAttribute('position', new G.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new G.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new G.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
         const m = new G.Mesh(g, SC.wallLight(new G.MeshLambertMaterial({ map: t, alphaTest: 0.4 }), false)); m.receiveShadow = true; k.scene.add(m);

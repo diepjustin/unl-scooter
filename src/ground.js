@@ -2,36 +2,11 @@
 (function (SC) {
   'use strict';
   const T = () => globalThis.THREE, FAR = [-3200, 4800];
-  const speckle = (c, w, h, n, cols, s = 1.5, t = s) => { const r = SC.rng(n); for (let i = 0; i < n; i++) { c.fillStyle = cols[(r() * cols.length) | 0]; c.fillRect(r() * w, r() * h, s, t); } };
-  const fill = (c, w, h, col) => { c.fillStyle = col; c.fillRect(0, 0, w, h); };
-  // Short lines, wrapped at the edges. way: one direction for them all.
-  const strokes = (c, w, h, n, cols, a, b, wide, seed, way) => { const r = SC.rng(seed); c.lineWidth = wide; for (let k = 0; k < cols.length; k++) { c.strokeStyle = cols[k]; c.beginPath(); for (let i = k; i < n; i += cols.length) { const x = r() * w, y = r() * h, t = way === undefined ? r() * 3.1416 : way, l = a + r() * (b - a), dx = Math.cos(t) * l, dy = Math.sin(t) * l; for (const ox of x + dx > w ? [0, -w] : x + dx < 0 ? [0, w] : [0]) for (const oy of y + dy > h ? [0, -h] : [0]) { c.moveTo(x + ox, y + oy); c.lineTo(x + ox + dx, y + oy + dy); } } c.stroke(); } };
-  // Soft round stains.
-  const blots = (c, w, h, n, cols, size, seed) => { const r = SC.rng(seed); for (let i = 0; i < n; i++) { const x = r() * w, y = r() * h, s = size * (0.3 + r()); c.fillStyle = cols[i % cols.length]; for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) if (x + ox > -s && x + ox < w + s && y + oy > -s && y + oy < h + s) for (const k of [1, 0.7, 0.4]) { c.beginPath(); c.ellipse(x + ox, y + oy, s * k, s * k * (0.5 + (i % 5) * 0.1), i, 0, 6.29); c.fill(); } } };
   // Each is drawn once, then shared by everything that asks.
-  const made = {}, PAINT = {
-    // Short blades lying every way, over soil that shows between them.
-    grass: () => SC.canvasTexture(1024, 1024, (c, w, h) => { fill(c, w, h, '#5c6538'); speckle(c, w, h, 5200, ['rgba(74,80,46,.4)', 'rgba(116,120,70,.3)', 'rgba(98,88,58,.25)'], 9); strokes(c, w, h, 52000, ['#56612f', '#6a7440', '#76804a', '#4c5629', '#808652', '#626c3a', '#8f8d5c'], 5, 13, 1.5, 71); }),
-    snow: () => SC.canvasTexture(256, 256, (c, w, h) => { fill(c, w, h, '#e9eef2'); speckle(c, w, h, 2600, ['#dde5ec', '#f7fafc', '#d2dce4'], 3); }),
-    slab: () => SC.canvasTexture(1024, 1024, (c, w, h) => { fill(c, w, h, '#b9b1a2'); blots(c, w, h, 90, ['rgba(150,141,126,.10)', 'rgba(222,215,202,.12)'], 60, 6); speckle(c, w, h, 26000, ['rgba(140,133,121,.30)', 'rgba(222,216,205,.32)', 'rgba(112,104,94,.20)'], 1.8); // Broom marks across each slab, and the smooth band a trowel leaves along its edge.
-      strokes(c, w, h, 5200, ['rgba(120,112,100,.10)', 'rgba(232,226,216,.10)'], 40, 120, 1, 31, 0); for (const p of [0, 256, 512, 768]) { c.fillStyle = 'rgba(214,207,194,.35)'; c.fillRect(0, p, w, 12); c.fillRect(0, p + 246, w, 10); c.fillRect(p, 0, 12, h); c.fillRect(p + 246, 0, 10, h); c.fillStyle = 'rgba(74,67,57,.62)'; c.fillRect(0, p, w, 2.6); c.fillRect(p, 0, 2.6, h); } }),
-    // Clay pavers in a running bond: muted, no two quite alike, a little out of line, with sand in the joints.
-    paver: () => SC.canvasTexture(1024, 1024, (c, w, h) => { fill(c, w, h, '#83766b'); const r = SC.rng(8), tones = [[142, 104, 92], [133, 96, 86], [151, 113, 99], [126, 94, 88], [146, 102, 86], [138, 108, 100]]; for (let y = 0, k = 0; y < h; y += 64, k++) for (let x = -64; x < w; x += 128) { const t = tones[(r() * 6) | 0], v = r() * 14 - 7, j = r() * 3; c.fillStyle = `rgb(${t.map((q) => (q + v) | 0)})`; const X = x + (k % 2) * 64 + 3 + j, Y = y + 3 + r() * 2; c.beginPath(); c.moveTo(X + 4, Y); c.lineTo(X + 117, Y + r() * 2); c.lineTo(X + 121, Y + 5); c.lineTo(X + 120, Y + 55); c.lineTo(X + 116, Y + 58); c.lineTo(X + 3, Y + 58 - r() * 2); c.lineTo(X, Y + 53); c.lineTo(X, Y + 5); c.fill(); c.fillStyle = 'rgba(60,42,36,.20)'; c.fillRect(X + 2, Y + 53, 117, 5); c.fillStyle = 'rgba(220,196,180,.14)'; c.fillRect(X + 2, Y, 117, 3); } speckle(c, w, h, 24000, ['rgba(56,38,32,.16)', 'rgba(214,190,172,.14)', 'rgba(150,132,116,.22)'], 2.2); }),
-    // Big square precast pavers, as on the union plaza.
-    squares: () => SC.canvasTexture(512, 512, (c, w, h) => { fill(c, w, h, '#8f897e'); const r = SC.rng(9); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = r() * 18 - 9; c.fillStyle = `rgb(${198 + v},${189 + v},${174 + v})`; c.fillRect(x * 128 + 1.5, y * 128 + 1.5, 125, 125); } speckle(c, w, h, 9000, ['rgba(120,112,100,.18)', 'rgba(235,228,214,.2)'], 1.6); }),
-    // Small blue-grey pavers, and tan walks of exposed pebbles.
-    blue: () => SC.canvasTexture(256, 256, (c, w, h) => { fill(c, w, h, '#5f6972'); const r = SC.rng(15); for (let y = 0, k = 0; y < h; y += 32, k++) for (let x = -32; x < w; x += 64) { const v = r() * 18 - 9; c.fillStyle = `rgb(${116 + v},${128 + v},${139 + v})`; c.fillRect(x + (k % 2) * 32, y, 62, 30); } }),
-    pebble: () => SC.canvasTexture(256, 256, (c, w, h) => { fill(c, w, h, '#b7a28d'); speckle(c, w, h, 7000, ['#c9b7a2', '#a28c78', '#8f7b6b', '#d3c4b0'], 2); c.fillStyle = 'rgba(90,76,62,.5)'; c.fillRect(0, 0, w, 2); }),
-    // Red brick set in a grid of concrete bands, east of the stadium.
-    court: () => SC.canvasTexture(512, 512, (c, w, h) => { fill(c, w, h, '#8d6a5a'); const r = SC.rng(18); for (let y = 0, k = 0; y < h; y += 13, k++) for (let x = -26; x < w; x += 26) { const v = r() * 34 - 12; c.fillStyle = `rgb(${160 + v},${92 + v},${72 + v})`; c.fillRect(x + (k % 2) * 13, y, 24.5, 11.5); } c.fillStyle = '#c4bdaf'; c.fillRect(0, 0, w, 92); c.fillRect(0, 0, 92, h); c.fillStyle = 'rgba(80,70,55,.5)'; for (const v of [0, 91, 256, 384]) { c.fillRect(v ? 0 : 0, v > 91 ? 0 : v, v > 91 ? 0 : w, 2); c.fillRect(v, 0, 2, v > 91 ? 92 : h); c.fillRect(0, v, v > 91 ? 92 : w, 2); } speckle(c, w, h, 6000, ['rgba(60,30,20,.14)', 'rgba(255,240,220,.14)'], 2); }),
-    // Lincoln paves its campus streets in concrete, so they read as warm grey, not black.
-    road: () => SC.canvasTexture(1024, 1024, (c, w, h) => { fill(c, w, h, '#ada69a'); blots(c, w, h, 120, ['rgba(136,128,117,.09)', 'rgba(198,191,179,.10)'], 90, 13); speckle(c, w, h, 34000, ['rgba(116,108,98,.28)', 'rgba(206,199,188,.28)', 'rgba(92,86,78,.18)'], 1.9); for (const p of [0, 512]) { c.fillStyle = 'rgba(84,77,67,.75)'; c.fillRect(0, p, w, 3); c.fillRect(p, 0, 3, h); } }),
-    tar: () => SC.canvasTexture(1024, 1024, (c, w, h) => { fill(c, w, h, '#666463'); blots(c, w, h, 80, ['rgba(86,84,82,.12)', 'rgba(126,122,117,.10)'], 90, 14); speckle(c, w, h, 52000, ['#5a5857', '#737170', '#807c78', '#4e4c4c', '#8c8780'], 2); }),
-    mulch: () => SC.canvasTexture(512, 512, (c, w, h) => { fill(c, w, h, '#4a3a2e'); strokes(c, w, h, 9000, ['#6a5442', '#57442f', '#7b6350', '#3c2e24', '#8a735d', '#61493a', '#4e3b2e'], 6, 22, 4, 17); }),
-    leaves: () => SC.canvasTexture(512, 512, (c, w, h) => { c.clearRect(0, 0, w, h); const r = SC.rng(12); for (let i = 0; i < 620; i++) { const a = r() * 6.28, d = Math.pow(r(), 0.7) * 250, v = 170 + r() * 85; c.fillStyle = `rgb(${v},${v},${v})`; c.save(); c.translate(256 + Math.cos(a) * d, 256 + Math.sin(a) * d); c.rotate(r() * 6.28); c.fillRect(-2.6, -1.8, 5.2, 3.6); c.restore(); } }, false),
-  };
-  SC.groundTextures = () => { for (const k in PAINT) made[k] = made[k] || PAINT[k](); return made; };
-  SC.paintGround = async () => { for (const k in PAINT) { made[k] = made[k] || PAINT[k](); await SC.turn(); } };
+  const made = {}, KINDS = ['grass', 'snow', 'slab', 'paver', 'squares', 'blue', 'pebble', 'court', 'road', 'tar', 'mulch', 'leaves'];
+  SC.groundTextures = () => { for (const k of KINDS) made[k] = made[k] || SC.picture(k); return made; };
+  // A phone keeps no copy of them, so they are painted afresh for each campus.
+  SC.paintGround = async () => { if (SC.lite) for (const k in made) delete made[k]; for (const k of KINDS) { made[k] = made[k] || SC.picture(k); await SC.turn(); } };
 
   // Every kind of ground laid over the hills takes the same share of snow, or of rain.
   SC.snowed = { value: 0 }; SC.wetted = { value: 0 };

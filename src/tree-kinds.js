@@ -102,33 +102,7 @@
   };
 
   // Bark, once round the trunk and about 1.8 m tall. Cells are ridges or plates; the lines between them are the cracks.
-  // nx, ny: cells across and up. wander: how crooked. crack: how wide the cracks are. low, high: crack and ridge colours. mix: other colours some cells take.
-  const BARKS = {
-    furrow: { nx: 23, ny: 10, wander: 0.95, crack: 0.5, low: '#443c34', high: '#918779', mix: ['#857b6e', '#9a9184', '#7a7065'], grain: 0.3, deep: 0.016 }, deep: { nx: 14, ny: 6, wander: 0.7, crack: 0.55, low: '#3d352d', high: '#94897a', mix: ['#a09484', '#857a6b'], grain: 0.3, deep: 0.026 },
-    plate: { nx: 24, ny: 6, wander: 0.6, crack: 0.32, low: '#4a3f36', high: '#83766a', mix: ['#8a7a6b', '#776c61', '#8e8073'], grain: 0.3, deep: 0.016 }, peel: { nx: 8, ny: 7, wander: 0.5, crack: 0.07, low: '#8c846f', high: '#c4bda7', mix: ['#d2ccb8', '#b0a78e', '#a0977d', '#c9c1aa', '#92866f'], grain: 0.06, deep: 0.006 },
-    smooth: { nx: 14, ny: 3, wander: 0.5, crack: 0.55, low: '#726b62', high: '#8f897e', mix: ['#948e83', '#89837a'], grain: 0.17, deep: 0.006 }, scale: { nx: 16, ny: 26, wander: 0.4, crack: 0.2, low: '#3a2f28', high: '#7c6a5d', mix: ['#87766a', '#6d5c50'], grain: 0.2, deep: 0.012 }, strip: { nx: 17, ny: 2, wander: 0.3, crack: 0.34, low: '#4a3226', high: '#94725c', mix: ['#a08370', '#83604b', '#8f7f74'], grain: 0.26, deep: 0.016 },
-  };
-  SC.barkSkin = function (name) {
-    const B = BARKS[name], W = 256, H = 512, r = SC.rng(77 + name.length), rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), lo = rgb(B.low), tones2 = [B.high, B.high, ...B.mix].map(rgb), N = B.nx * B.ny;
-    const cx = [], cy = [], tn = [], lift = []; for (let i = 0; i < N; i++) { cx.push(0.5 + (r() - 0.5) * 0.8); cy.push(0.5 + (r() - 0.5) * 0.8 + ((i % B.nx) % 2) * 0.5); tn.push(tones2[(r() * tones2.length) | 0]); lift.push(0.82 + r() * 0.3); }
-    // Soft noise that repeats a times across and b times up. The same rows and columns come round again and again, so their places are worked out first.
-    const spots = Float32Array.from({ length: 128 * 64 }, () => r()), noise = (a, b) => {
-      const place = (n, m, wrap) => { const i0 = new Uint16Array(n), i1 = new Uint16Array(n), f = new Float32Array(n); for (let q = 0; q < n; q++) { const x = (q / n) * m, i = Math.floor(x), t = x - i; i0[q] = (i % m) % wrap; i1[q] = ((i + 1) % m) % wrap; f[q] = t * t * (3 - 2 * t); } return [i0, i1, f]; }, [x0, x1, s] = place(W, a, 128), [y0, y1, t] = place(H, b, 64);
-      return (x, y) => { const j = y0[y] * 128, k = y1[y] * 128, u = s[x], v = t[y]; return (spots[j + x0[x]] * (1 - u) + spots[j + x1[x]] * u) * (1 - v) + (spots[k + x0[x]] * (1 - u) + spots[k + x1[x]] * u) * v; };
-    }, n1 = noise(6, 12), n2 = noise(8, 9), n3 = noise(77, 53), n4 = noise(121, 37), n5 = noise(93, 17), n6 = noise(41, 61), n7 = noise(17, 23), n8 = noise(4, 5), nx = B.nx, ny = B.ny;
-    const t = SC.canvasTexture(W, H, (c) => {
-      const img = c.createImageData(W, H), D = img.data;
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const X = (x / W) * nx + (n1(x, y) - 0.5) * B.wander * 2, Y = (y / H) * ny + (n2(x, y) - 0.5) * B.wander, i0 = Math.floor(X), j0 = Math.floor(Y); let a = 81, b = 81, who = 0;
-        for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const m = (i0 + i + nx) % nx, n = (j0 + j + ny) % ny, k = n * nx + m, dx = i0 + i + cx[k] - X, dy = j0 + j + cy[k] - Y, d = dx * dx + dy * dy; if (d < a) { b = a; a = d; who = k; } else if (d < b) b = d; }
-        // Rounded ridge, fine lengthways grain, and slow patches of lichen and damp.
-        const e = SC.clamp((Math.sqrt(b) - Math.sqrt(a)) / B.crack + (n3(x, y) + n4(x, y) - 1) * B.grain * 0.9, 0, 1), ridge = Math.pow(e, 0.7), fine = 1 - B.grain + B.grain * 2 * (0.45 * n5(x, y) + 0.3 * n6(x, y) + 0.25 * n7(x, y)), slow = n8(x, y), k = (y * W + x) * 4, l = fine * lift[who], moss = Math.max(0, slow - 0.68) * 1.1;
-        for (let q = 0; q < 3; q++) D[k + q] = Math.min(255, (lo[q] + (tn[who][q] * l - lo[q]) * ridge) * (0.88 + slow * 0.24) * (1 - moss) + moss * ridge * [128, 134, 112][q]); D[k + 3] = 255;
-      }
-      c.putImageData(img, 0, 0);
-    }); t.anisotropy = 4;
-    return { map: t, deep: B.deep };
-  };
+  SC.barkSkin = function (name) { const t = SC.picture('bark ' + name); t.anisotropy = 4; return { map: t, deep: SC.BARKS[name].deep }; };
 
   // Small things found on and under trees near the rider: number tags, stakes and straps on young trees, leaves dropped at the foot, and squirrels' leaf balls high up.
   SC.treeExtras = function (world, mesh, paint, slope) {

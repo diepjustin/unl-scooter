@@ -3,10 +3,11 @@
 // posts: what you can bump into, as [across, down, radius] in metres from the mark.
 (function (SC) {
   'use strict';
-  const { city, east } = globalThis.CAMPUSES || {}, dot = (r) => [[0, 0, r]], line = (n, len, dir, r) => Array.from({ length: n }, (_, i) => { const t = (i / (n - 1) - 0.5) * len; return [Math.cos(dir) * t, Math.sin(dir) * t, r]; });
+  const dot = (r) => [[0, 0, r]], line = (n, len, dir, r) => Array.from({ length: n }, (_, i) => { const t = (i / (n - 1) - 0.5) * len; return [Math.cos(dir) * t, Math.sin(dir) * t, r]; });
   const wall = (x, y, len, dir, text, o = {}) => ({ k: 'wall', x, y, dir, len, text, h: 1.1, brick: '#8d4a3a', ...o, posts: line(Math.ceil(len / 0.8) + 1, len - 0.5, dir, 0.35) });
   const middle = (b) => [0, 1].map((k) => { const v = b.o.map((p) => p[k]); return (Math.min(...v) + Math.max(...v)) / 2; });
   SC.changeCampus = function () {
+    const { city, east } = globalThis.CAMPUSES || {};
     if (city && !city.changed) {
       city.changed = true;
       // The old north wing of Westbrook came down in summer 2025. The new building's doors are at 10th and Q.

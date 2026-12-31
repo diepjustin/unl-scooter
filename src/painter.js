@@ -31,34 +31,43 @@
       const squeeze = (c, exact) => { if (!small) return raw(c); const big = c.width * c.height > 512 * 256, p = new Uint32Array(read(c).buffer), w = c.width, h = c.height; return big ? packedHalf(p, w, h, true, exact) : packed(p, w, h, true, exact); };
       return { k, mortar, gap, face: squeeze(face, false), side: squeeze(side, true) };
     };
+    // Walls and named pictures wait on a list of the painter's own, one painted at a time, so anything the page is in a hurry for goes between them.
+    const later = [], bell = new MessageChannel(), paint = (m) => {
+      if (!m.pic) { const q = wall(m.k); clear(); postMessage(q, q.face ? [held(q.face), held(q.side)] : []); return; }
+      const [w, h, draw] = SC.PICTURES[m.k], c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d', { willReadFrequently: true }), w, h);
+      const q = small ? (w * h > 512 * 256 ? packedHalf : packed)(new Uint32Array(read(c).buffer), w, h, true, false) : raw(c); clear(); postMessage({ k: m.k, face: q }, [held(q)]);
+    };
+    bell.port1.onmessage = () => { paint(later.shift()); if (later.length) bell.port2.postMessage(0); };
     onmessage = ({ data: m }) => {
       if (m.files) {
         small = m.small; importScripts(...m.files); globalThis.CAMPUSES = { city: { buildings: [] }, east: { buildings: [] } }; SC.lite = false; SC.areaLooks(); postMessage({ ready: true }); return;
       }
-      if (m.k) { const q = wall(m.k); clear(); postMessage(q, q.face ? [held(q.face), held(q.side)] : []); return; }
+      if (m.k) { if (later.push(m) === 1) bell.port2.postMessage(0); return; }
+      if (m.weld) { const q = SC.weld(m.weld); postMessage({ id: m.id, q }, [q.index.buffer, ...q.lists.map((l) => l.buffer)]); return; }
       const q = (m.half ? packedHalf : packed)(new Uint32Array(m.points), m.w, m.h, m.turn, m.exact); postMessage({ id: m.id, q }, [held(q)]);
     };
     return;
   }
 
   // ---------- the page ----------
-  const HERE = document.currentScript && document.currentScript.src, NEEDS = /\/src\/(land|areas|area-[\w-]+|facades|walls[\w-]*|looks[\w-]*|pack)\.js/, FULL = 24e6; // Bytes of pictures waiting to be packed. Past this the page packs its own.
+  const HERE = document.currentScript && document.currentScript.src, NEEDS = /\/src\/(land|areas|area-[\w-]+|facades|walls[\w-]*|looks[\w-]*|pictures|pack|weld)\.js/, FULL = 24e6; // Bytes of pictures waiting to be packed. Past this the page packs its own.
   let team = [], queue = [], id = 0, load = 0, left = 0, quit = false; const jobs = new Map(), walls = new Map(), waits = new Set();
   const stir = () => { for (const r of waits) r(); waits.clear(); };
-  // Each painter is given one job while it works on another, so it never stands idle.
-  const deal = () => { for (const p of team) while (p.busy < (p.ready ? 2 : 1) && queue.length) { const j = queue.shift(); p.busy++; p.postMessage(j.say, j.give || []); } };
+  // The page can be slow to hear that a painter is done, so each has a good few walls to go on with. Anything else goes at once to the one with least to do.
+  const AHEAD = 10, deal = () => { for (let n = 0; n < AHEAD; n++) for (const p of team) if (p.walls <= n && queue.length) { p.walls++; p.postMessage(queue.shift().say); } };
+  const send = (j) => { const p = team.reduce((a, b) => (b.load < a.load ? b : a)); jobs.set(j.id, j); load += j.size; p.load += j.size; p.postMessage(j.say, j.give || []); };
   const stop = () => { quit = true; for (const p of team) p.terminate(); team = []; };
   // Something went wrong with them. The page does what is left.
   const fail = (e) => { if (quit) return; if (e && e.preventDefault) e.preventDefault(); console.warn('Painting in the page:', (e && e.message) || e); stop(); queue = []; for (const w of walls.values()) if (!w.done) w.lost = true; for (const j of [...jobs.values()]) j.lost(); jobs.clear(); stir(); };
   const heard = (p, m) => {
     if (!team.includes(p)) return;
-    if (m.ready) { p.ready = true; deal(); return; } p.busy--;
-    if (m.id !== undefined) { const j = jobs.get(m.id); jobs.delete(m.id); load -= j.size; j.done(m.q); } else { const w = walls.get(m.k); w.done = true; if (m.face) w.got = m; else w.lost = true; if (w.t) give(w); }
+    if (m.ready) return;
+    if (m.id !== undefined) { const j = jobs.get(m.id); jobs.delete(m.id); load -= j.size; p.load -= j.size; j.done(m.q); } else { p.walls--; const w = walls.get(m.k); w.done = true; if (m.face) w.got = m; else w.lost = true; if (w.t) give(w); }
     deal(); stir();
   };
   // Hands a finished wall to the picture that waits for it. One that no painter could do is painted here.
   function give(w) {
-    const { t, k, got } = w; w.t = null; left--; if (!got) { const q = SC.wallHere(k); t.mortar.copy(q.mortar); swap(t, q); swap(t.relief, q.relief); return; }
+    const { t, k, got } = w; w.t = null; left--; if (w.say.pic) { if (got) t.arrive(got.face); else swap(t, { image: t.paint() }); w.got = null; return; } if (!got) { const q = SC.wallHere(k); t.mortar.copy(q.mortar); swap(t, q); swap(t.relief, q.relief); return; }
     // The two halves soften the edges of a window a little differently, so before it complains the page looks for itself.
     const f = SC.WALL_FACTS[k], wrong = (q) => !!(f & 1) !== q.gap || !!(f & 2) !== !!q.mortar; if (wrong(got) && wrong(SC.paintWall(k))) console.warn(`src/wall-facts.js is out of date for ${k}`);
     if (got.mortar) t.mortar.copy(SC.mortarOf(got.mortar)); t.arrive(got.face); t.relief.arrive(got.side); w.got = null;
@@ -68,24 +77,38 @@
     // Starts the painters on the walls of a campus, while the rest of it is still being laid out.
     start(campus) {
       if (!team.length && !quit) {
-        const files = [...document.scripts].map((s) => s.src).filter((s) => NEEDS.test(s)), many = Math.max(1, Math.min(SC.lite ? 2 : 3, (navigator.hardwareConcurrency || 2) - 1)); if (!HERE || !files.length || typeof OffscreenCanvas === 'undefined' || typeof OffscreenCanvasRenderingContext2D === 'undefined' || !SC.WALL_FACTS) { quit = true; return; }
-        try { for (let i = 0; i < many; i++) { const p = new Worker(HERE); p.busy = 0; p.onmessage = (e) => heard(p, e.data); p.onerror = fail; p.postMessage({ files, small: SC.lite }); team.push(p); } } catch (e) { fail(e); return; }
+        const files = [...new Set([...document.scripts].filter((s) => !s.dataset.for || s.dataset.for === campus).map((s) => s.src))].filter((s) => NEEDS.test(s)), many = Math.max(1, Math.min(SC.lite ? 2 : 3, (navigator.hardwareConcurrency || 2) - 1)); if (!HERE || !files.length || typeof OffscreenCanvas === 'undefined' || typeof OffscreenCanvasRenderingContext2D === 'undefined' || !SC.WALL_FACTS) { quit = true; return; }
+        try { for (let i = 0; i < many; i++) { const p = new Worker(HERE); p.load = p.walls = 0; p.onmessage = (e) => heard(p, e.data); p.onerror = fail; p.postMessage({ files, small: SC.lite }); team.push(p); } } catch (e) { fail(e); return; }
       }
       if (quit) return; for (const k of SC.WALLS_OF[campus] || []) if (!walls.has(k) && !(SC.WALL_FACTS[k] & 4)) { const w = { k, say: { k } }; walls.set(k, w); queue.push(w); } deal();
     },
     // True if a painter is doing this wall, or has done it. t, and its relief, are filled when it is ready.
     wall(k, t) { const w = walls.get(k); if (!w || w.lost || w.t || (w.done && !w.got)) return false; w.t = t; left++; if (w.done) give(w); return true; },
+    // The same for a picture from src/pictures.js, which is put on the list when it is first asked for.
+    picture(k, t) { if (quit || !team.length || walls.has(k)) return false; const w = { k, t, say: { k, pic: true } }; walls.set(k, w); left++; queue.unshift(w); deal(); return true; },
     // Takes the points of a painted picture to be packed. done gets the packed one; lost is called instead if the painters stop.
-    pack(c, half, turn, exact, done, lost) {
-      if (quit || !team.length || load > FULL) return false; const w = c.width, h = c.height, points = c.getContext('2d').getImageData(0, 0, w, h).data.buffer, j = { id: ++id, size: w * h * 4, done, lost, say: { id, points, w, h, half, turn, exact }, give: [points] };
-      jobs.set(id, j); load += j.size; queue.unshift(j); deal(); return true;
+    pack(c, ...how) { const w = c.width, h = c.height; return !(quit || !team.length || (load > FULL && w * h > 3e5)) && this.points(c.getContext('2d').getImageData(0, 0, w, h).data.buffer, w, h, ...how); },
+    points(points, w, h, half, turn, exact, done, lost) {
+      if (quit || !team.length) return false; const j = { id: ++id, size: w * h * 4, done, lost, say: { id, points, w, h, half, turn, exact }, give: [points] };
+      send(j); return true;
+    },
+    // Has a patch of campus welded (src/weld.js). done gets the result. The numbers are kept here until then, in case the painters stop.
+    weld(job, done) {
+      const here = () => done(SC.weld(job)); if (quit || !team.length) { here(); return; }
+      const j = { id: ++id, size: job.v.byteLength, done, lost: here, say: { id, weld: job } }; j.done = (q) => { SC.free(job.v); done(q); }; send(j);
+    },
+    // Can they take on more just now?
+    room: () => quit || !team.length || load <= FULL,
+    // Waits for the next answer from any of them.
+    async next() {
+      let timer; const slow = await Promise.race([new Promise((r) => waits.add(() => r(false))), new Promise((r) => { timer = setTimeout(r, 12000, true); })]); clearTimeout(timer); if (slow) fail('no answer');
     },
     // Waits until every picture asked for is ready. The page helps with walls nobody has started on. rest: called between them, to let the page answer.
     async settled(rest) {
       while (left || jobs.size) {
-        const w = walls.size && queue.find((j) => j.k && j.t); if (w) { queue.splice(queue.indexOf(w), 1); w.done = true; give(w); await rest(); continue; }
+        const w = walls.size && queue.find((j) => j.t); if (w) { queue.splice(queue.indexOf(w), 1); w.done = true; give(w); await rest(); continue; }
         if (quit) { for (const w of walls.values()) if (w.t) { w.done = true; give(w); await rest(); } if (left || jobs.size) break; continue; }
-        let timer; const slow = await Promise.race([new Promise((r) => waits.add(() => r(false))), new Promise((r) => { timer = setTimeout(r, 12000, true); })]); clearTimeout(timer); if (slow) fail('no answer');
+        await SC.painter.next();
       }
     },
     // The painters hold memory of their own, so they are sent home once a campus stands.

@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../src/pack.js';
+import '../src/scene.js';
+import '../src/later.js';
 const { pack, packShort } = globalThis.SC, STEPS = [[2, 8], [5, 17], [9, 29], [13, 42], [18, 60], [24, 80], [33, 106], [47, 183]], AROUND = { 2: [-2, -5, -8, -13, 1, 4, 7, 12], 13: [-1, -2, -3, -10, 0, 1, 2, 9] };
 const clip = (v) => Math.max(0, Math.min(255, v)), six = (v) => v << 2 | v >> 4, seven = (v) => v << 1 | v >> 6;
 
@@ -52,4 +54,13 @@ test('glass is still glass at the edge of its frame', () => {
     for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) if (blue(was, ((turn ? 63 - y : y) * 64 + x) * 4) !== blue(got, (y * 64 + x) * 4)) wrong++;
     assert.equal(wrong, 0, `${wrong} of 4096 points, pane ${pane} in frame ${frame}`);
   }
+});
+
+test('a picture that waits to be painted begins in the colour that covers most of it', () => {
+  const { toneOf } = globalThis.SC;
+  assert.equal(toneOf((c, w, h) => { c.fillStyle = '#123456'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.fillText('a', 1, 1); }, 40, 20), '#123456');
+  assert.equal(toneOf((c) => { c.scale(4, 4); c.fillStyle = '#abc'; c.fillRect(0, 0, 10, 5); }, 40, 20), '#abc', 'drawn in metres');
+  assert.equal(toneOf(function* (c, w, h) { yield; c.fillStyle = '#321'; c.fillRect(0, 0, w, h); }, 40, 20), '#321', 'painted bit by bit');
+  assert.equal(toneOf((c, w, h) => { c.clearRect(0, 0, w, h); }, 40, 20), 'clear');
+  assert.equal(toneOf((c) => { for (;;) { c.beginPath(); c.stroke(); } }, 40, 20), null, 'it gives up on one with no ground colour');
 });

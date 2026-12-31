@@ -4,8 +4,23 @@
   'use strict';
   const T = () => globalThis.THREE, CHUNK = 160;
   SC.AREAS = [];
-  SC.area = function (def) {
-    SC.AREAS.push(def); const map = (globalThis.CAMPUSES || {})[def.map]; if (!map || !def.change) return;
+  // Where the file being read stands in the list in index.html.
+  const place = () => { const d = globalThis.document, s = d && d.currentScript; return s ? [...d.scripts].findIndex((q) => q.src === s.src) : -1; };
+  const coming = new Set(), asked = {};
+  SC.area = function (def) { SC.AREAS.push(def); def.at = place(); if (!coming.has(def.map)) change(def); };
+  // The files that only one campus needs are marked in index.html (type="later"), and are fetched when that campus is first asked for.
+  // Its parts are then put in the order of the list, because a later one may build on an earlier one.
+  // They are added at the end of the page, so that place() and the painters still find each one where the list has it.
+  SC.fetchCampus = (id) => asked[id] = asked[id] || Promise.resolve().then(() => {
+    coming.add(id); return Promise.all([...document.querySelectorAll(`script[type="later"][data-for="${id}"]`)].map((q) => new Promise((done, lost) => { const s = document.createElement('script'); s.async = false; s.dataset.for = id; s.onload = done; s.onerror = () => lost(new Error(`${q.src} did not load`)); s.src = q.src; document.body.append(s); })));
+  }).then(() => { coming.delete(id); SC.changeCampus(); SC.AREAS.sort((a, b) => (a.at ?? -1) - (b.at ?? -1)); for (const a of SC.AREAS) if (a.map === id) change(a); }).catch((err) => {
+    // Nothing half read is left behind, so it can be tried again.
+    const own = new Set([...document.scripts].map((q, i) => (q.type === 'later' && q.dataset.for === id ? i : -1))); SC.AREAS = SC.AREAS.filter((a) => !own.has(a.at) || a.at < 0); coming.delete(id); delete asked[id]; delete globalThis.CAMPUSES[id]; throw err;
+  });
+  // Fetches them ahead of time, without reading them, while nothing else is going on.
+  SC.fetchAhead = () => { if (navigator.connection?.saveData) return; for (const q of document.querySelectorAll('script[type="later"]')) if (!asked[q.dataset.for]) { const l = document.createElement('link'); l.rel = 'prefetch'; l.as = 'script'; l.href = q.src; document.head.append(l); } };
+  function change(def) {
+    const map = (globalThis.CAMPUSES || {})[def.map]; if (!map || !def.change) return;
     for (const k of ['noTrees', 'noThings', 'moreTrees', 'plants', 'solids']) map[k] = map[k] || [];
     def.change(map, {
       // No tree from the survey inside this box. noThings does the same for lamps, benches, bins, planters and parked cars.
@@ -22,7 +37,9 @@
       // Something you bump into.
       solid: (x, y, r) => map.solids.push([x, y, r]), solidLine: (a, b, r = 0.35) => { const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (r * 1.6))); for (let i = 0; i <= n; i++) map.solids.push([a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n, r]); },
     });
-  };
+  }
+  // The height a building stands at.
+  SC.standsAt = (k, b) => { const h = k.land.height, d = [...k.map.dests, ...k.map.homes].find((q) => q.n === b.n && Math.min(...b.o.map((p) => Math.hypot(p[0] - q.x, p[1] - q.y))) < 40), hs = b.o.flatMap((a, i) => { const c = b.o[(i + 1) % b.o.length]; return [h(...a), h((a[0] + c[0]) / 2, (a[1] + c[1]) / 2)]; }); return b.sill ? b.sill : d ? h(d.x, d.y) : Math.min(...hs) * 0.6 + (hs.reduce((p, q) => p + q) / hs.length) * 0.4; };
   // Does a point stand in any of these boxes? A long list is sorted into squares the first time it is asked about, and again if it has grown since.
   const sorted = new WeakMap(), SQUARE = 64, square = (v) => Math.floor(v / SQUARE);
   SC.inBoxes = (list, x, y) => {
@@ -58,7 +75,8 @@
     for (const l of all()) if (l && was.get(l) !== JSON.stringify(l)) l.shaped = true;
   };
 
-  SC.buildAreas = async function (map, scene, world) {
+  // paints: a list for the pictures, which are painted later (src/later.js).
+  SC.buildAreas = async function (map, scene, world, paints) {
     const G = T(), { land } = world, chunks = new Map(), mat = SC.wallLight(new G.MeshLambertMaterial({ vertexColors: true, side: G.DoubleSide, map: SC.canvasTexture(2, 2, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 2, 2); }) }), false);
     const k = {
       map, scene, land, world, G, at: SC.at, tint: SC.tint, box: (w, h, d) => new G.BoxGeometry(w, h, d), rod: (a, b, h, n = 10) => new G.CylinderGeometry(a, b, h, n), ball: (r, n = 12) => new G.SphereGeometry(r, n, Math.round(n * 0.7)),
@@ -69,8 +87,8 @@
       // A wall along points at one height above the ground, with thickness.
       wall(p, h, thick, col, { cap, y0 = -0.4 } = {}) { for (let i = 1; i < p.length; i++) { const [a, b] = [p[i - 1], p[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, d = Math.atan2(b[1] - a[1], b[0] - a[0]); k.add([[k.box(L + thick * 0.5, h - y0, thick), col, SC.at(0, (h + y0) / 2, 0)], ...(cap ? [[k.box(L + thick * 0.7, 0.12, thick + 0.12), cap, SC.at(0, h + 0.05, 0)]] : [])], x, y, d); } },
     };
-    let done = 0; for (const a of SC.AREAS) if (a.map === map.id && a.build) {
-      const wait = SC.later = []; a.build(k); SC.later = null; if (SC.lite) await SC.breath(); for (const paint of wait) { await SC.turn(); paint(); } await SC.turn(0.3 + 0.3 * ++done / SC.AREAS.length);
+    const all = SC.AREAS.filter((a) => a.map === map.id && a.build); let done = 0; for (const a of all) {
+      SC.later = paints; a.build(k); SC.later = null; if (SC.lite) await SC.breath(); await SC.turn(0.3 + 0.3 * ++done / all.length);
     }
     for (const pile of chunks.values()) { const g = pile.shape(); g.loose = true; g.setAttribute('uv', new G.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); const m = new G.Mesh(g, mat); m.castShadow = m.receiveShadow = true; scene.add(m); }
   };
